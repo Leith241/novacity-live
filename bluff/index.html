@@ -2451,10 +2451,10 @@ safe-buffer/index.js:
 */
 </script>
 <script>
-/* Verbindung ohne Konto: verschlüsselte Nachrichten über zwei öffentliche MQTT-Server.
+/* Verbindung ohne Konto: verschlüsselte Nachrichten über mehrere öffentliche MQTT-Server.
    Der Schlüssel steckt im Einladungslink hinter dem # und wird nie an einen Server geschickt. */
 {
-const BROKERS=window.BLUFF_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const BROKERS=window.BLUFF_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://public.cloud.shiftr.io:443/','wss://test.mosquitto.org:8081/mqtt'];
 window.BLUFF_LINK=true;
 window.BLUFF_QR=t=>{const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({scalable:true,margin:0})};
 const T=new TextEncoder(),D=new TextDecoder(),sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',T.encode(s)));
@@ -2477,7 +2477,7 @@ const open=async()=>{
   if(x.bye){others.set(x.f,{q:x.q,p:{},j:'{}',t:0});others.delete(x.f);return fire()}
   const j=JSON.stringify(x.p);others.set(x.f,{q:x.q,p:x.p,j,t:Date.now()});
   if(!o)soon();if(!o||o.j!==j)fire()}catch{}};
- await new Promise(ok=>{setTimeout(ok,11000);BROKERS.forEach(u=>{const c=mqtt.connect(u,{clientId:'bluff_'+me+cs.length,clean:true,keepalive:20,reconnectPeriod:2000,connectTimeout:8000});cs.push(c);
+ await new Promise(ok=>{setTimeout(ok,11000);BROKERS.forEach(u=>{const c=mqtt.connect(u,{...(u.includes('shiftr.io')?{username:'public',password:'public'}:{}),clientId:'bluff_'+me+cs.length,clean:true,keepalive:20,reconnectPeriod:2000,connectTimeout:8000});cs.push(c);
   c.on('connect',()=>c.subscribe(base,()=>{soon();ok()}));c.on('message',(t,m)=>got(m));c.on('error',()=>{})})});
  if(!cs.some(c=>c.connected)){cs.forEach(c=>c.end(true));made=null;return null}
  setInterval(()=>{send();let ch=false;for(const[k,o]of others)if(Date.now()-o.t>14000){others.delete(k);ch=true}if(ch)fire()},4000);
