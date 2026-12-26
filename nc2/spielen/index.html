@@ -190,6 +190,10 @@ function nextFocus(now) {
 
 // ---------- Eingänge ----------
 const lastComment = {}, lastBuy = {}, lastVisit = {};
+// ---------- Wer ist gerade wirklich aktiv? (Schwierigkeit passt sich an) ----------
+const chatSeen = {}; let VIEWERS = 0;
+function activeNow(min = 5) { const t = Date.now() - min * 60000; let n = 0; for (const k in chatSeen) if (chatSeen[k] > t) n++; return n; }
+function crowd() { const a = activeNow(5); return a > 0 ? a : Math.ceil(VIEWERS * 0.3); }   // Schreiber der letzten 5 Min., sonst ca. 30 % der Zuschauer
 function getD(id, name) { const D = S.d[id]; if (D && name && D.name !== name) D.name = name; return D; }
 function norm(w) { w = w.toLowerCase().replace(/^!/, "").replace(/[.,!?]+$/, ""); return ALIAS[w] || w; }
 
@@ -201,6 +205,7 @@ function onFollow(id, name) {
   popup(isNew ? "Neuer Bezirk!" : "Danke fürs Folgen!", "@" + name + "  +" + INCOME.follow + " Taler", "#2fa86a"); say("Willkommen @" + name + "!", "willkommen"); ding(2);
 }
 function onLike(id, name, n) {
+  if (!chatSeen[id] || Date.now() - chatSeen[id] > 60000) chatSeen[id] = Math.max(chatSeen[id] || 0, Date.now() - 4 * 60000);
   const D = getD(id, name); S.likesTotal += n; S.pot += Math.round(n * 0.2); checkGoal();
   if (!D) return; const now = Date.now();
   if (now - D.likeMinT > 60000) { D.likeMinT = now; D.likeMin = 0; }
@@ -208,12 +213,12 @@ function onLike(id, name, n) {
   if (got) { earn(D, got * INCOME.like); taskProgress(D, "l", got); }
 }
 function onChat(id, name, text, isMod) {
-  rollDay(); S.comments++;
+  rollDay(); S.comments++; chatSeen[id] = Date.now();
   let D = getD(id, name); if (D && isMod && !D.mod) { D.mod = true; save(); }
   if ((isMod || (CFG.host && id.toLowerCase() === CFG.host)) && /^!(quiz|rad|eis|rennen|party|bolzen)$/i.test(String(text || "").trim())) { modCmd(String(text).trim().slice(1).toLowerCase()); return; }
   const words = String(text || "").trim().split(/\s+/); const w0 = norm(words[0] || ""), w1 = norm(words[1] || "");
   // Ereignis-Befehle
-  if (EV && EV.type === "ice" && EV.phase === "run" && (w0 === "föhn" || w0 === "foehn" || w0 === "fön")) { EV.count++; if (D) EV.helpers.add(id); }
+  if (EV && EV.type === "ice" && EV.phase === "run" && (w0 === "föhn" || w0 === "foehn" || w0 === "fön")) { EV.per[id] = (EV.per[id] || 0) + 1; if (EV.per[id] <= 4) EV.count++; if (D) EV.helpers.add(id); }
   if (EV && EV.type === "wheel" && EV.phase === "join" && (w0 === "glück" || w0 === "glueck" || w0 === "gluck")) { if (!D) { D = newDistrict(id, name); } EV.players.add(id); }
   if (w0 === "haus" || w0 === "bezirk") {
     if (!D) { D = newDistrict(id, name); earn(D, INCOME.join); news("@" + name + " ist nach Nova City gezogen"); popup("Neuer Bezirk!", "@" + name + " zieht ein", "#2fa86a"); say("Willkommen in deinem Bezirk, @" + name + "!", "willkommen"); ding(2); }
@@ -305,7 +310,7 @@ setInterval(() => { if (WEBMODE) return;
 function startEvent(e, now) {
   EV = e; EV.t0 = now;
   if (e.type === "wheel") { EV.phase = "join"; EV.players = new Set(); EV.dur = 30; say("Glücksrad! Schreib GLÜCK!", "glueck"); ding(2); }
-  if (e.type === "ice") { const act = S.order.filter(k => Date.now() - S.d[k].last < 10 * 60000).length; EV.phase = "run"; EV.need = Math.max(15, Math.min(80, act * 4)); EV.count = 0; EV.helpers = new Set(); EV.dur = 90; say("Oh nein! Gloria friert die Stadt ein! Schreibt FÖHN!", "eiswelle"); ding(3); }
+  if (e.type === "ice") { const act = S.order.filter(k => Date.now() - S.d[k].last < 10 * 60000).length; EV.phase = "run"; EV.need = Math.max(5, Math.min(60, Math.round(crowd() * 2))); EV.count = 0; EV.per = {}; EV.helpers = new Set(); EV.dur = 90; say("Oh nein! Gloria friert die Stadt ein! Schreibt FÖHN!", "eiswelle"); ding(3); }
   if (e.type === "build") { EV.dur = 9; say("Bodo baut: " + e.name + "!", "bau"); ding(3); }
 }
 function updEvent(now) {
@@ -325,6 +330,7 @@ function updEvent(now) {
     }
     if (EV.phase === "done" && (now - EV.td) / 1000 > 3) EV = null;
   } else if (EV.type === "ice") {
+    if (EV.phase === "run" && !EV.ext && t > EV.dur && EV.count >= EV.need * 0.7) { EV.ext = true; EV.dur += 20; say("Fast geschafft! 20 Sekunden extra!"); }
     if (EV.phase === "run" && (EV.count >= EV.need || t > EV.dur)) {
       EV.ok = EV.count >= EV.need; EV.phase = "end"; EV.te = now;
       if (EV.ok) { for (const id of EV.helpers) earn(S.d[id], 100); say("Gerettet! Alle Helfer +100 Taler!", "gerettet"); popup("Stadt gerettet!", EV.helpers.size + " Helfer · je +100 Taler", "#2fa86a"); popups[popups.length - 1].ev = true; ding(3); }
@@ -352,6 +358,7 @@ function handle(msg) {
   else if (ev === "gift") return;   // Geschenke: keine Wirkung im Spiel (TikTok-Regeln)
   else if (ev === "like") onLike(id, name, d.likeCount || 1);
   else if (ev === "chat") onChat(id, name, d.comment, isMod);
+  else if (ev === "roomUser" && d.viewerCount != null) VIEWERS = d.viewerCount | 0;
 }
 if (!WEBMODE) connect();
 
@@ -474,9 +481,10 @@ let PARTY = null, partyWho = new Map(), lastParty = 0;
 function party(D) {
   const now = Date.now(); if (PARTY || now - lastParty < 5 * 60000) return; partyWho.set(D.id, now);
   for (const [k, t] of partyWho) if (now - t > 60000) partyWho.delete(k);
-  if (partyWho.size >= 5) { PARTY = { t0: performance.now(), who: [...partyWho.keys()] }; lastParty = now; partyWho.clear();
+  const need = Math.max(2, Math.min(5, Math.ceil(crowd() * 0.5)));
+  if (partyWho.size >= need) { PARTY = { t0: performance.now(), who: [...partyWho.keys()] }; lastParty = now; partyWho.clear();
     PARTY.who.forEach(id => earn(S.d[id], 20)); say("PARTY in Nova City!", "party"); news("Große Party in Nova City!"); ding(3); }
-  else popup("PARTY " + partyWho.size + "/5", "Noch " + (5 - partyWho.size) + " Leute schreiben PARTY", "#a77be0");
+  else popup("PARTY " + partyWho.size + "/" + need, "Noch " + (need - partyWho.size) + " schreiben PARTY", "#a77be0");
 }
 setInterval(() => { if (WEBMODE) return; if (PARTY && performance.now() - PARTY.t0 > 15000) PARTY = null; }, 500);
 // ---------- Tier-Rennen ----------
