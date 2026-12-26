@@ -634,7 +634,7 @@ function house(x, y, hw, Hh, wall, roof, floors, night, shop) {
   ell(x + hw * 0.08, y + hh * 0.35, hw * 1.15, hh * 0.95, "rgba(40,80,30,.35)");
   poly([L, B, up(B), up(L)], shade(wall, 0.75), OUTL, 5);
   poly([B, R, up(R), up(B)], wall, OUTL, 5);
-  const win = night ? "#ffd772" : "#fff0b8";
+  const win = night ? "#ffcf4a" : "#fff0b8";
   for (let f = 0; f < floors; f++) for (const [a, b, qs] of [[L, B, [0.3, 0.7]], [B, R, f === 0 ? [0.72] : [0.3, 0.7]]]) for (const q of qs) {
     const cx = a[0] + (b[0] - a[0]) * q, cy = a[1] + (b[1] - a[1]) * q - (f + 0.55) * Hh / floors, sl = (b[1] - a[1]) / (b[0] - a[0]), w2 = hw * 0.11, h2 = Hh / floors * 0.21;
     poly([[cx - w2, cy - h2 - sl * w2], [cx + w2, cy - h2 + sl * w2], [cx + w2, cy + h2 + sl * w2], [cx - w2, cy + h2 - sl * w2]], win, OUTL, 3); }
@@ -669,7 +669,7 @@ function schneemann(x, y, t) { ell(x, y - 30, 42, 36, "#ffffff", OUTL, 4); ell(x
   poly([[x, y - 136], [x + 34, y - 130], [x, y - 128]], "#f08a24", OUTL, 2); ell(x - 8, y - 142, 3, 3, OUTL); ell(x + 8, y - 142, 3, 3, OUTL);
   rr(x - 22, y - 176, 44, 26, 4); g.fillStyle = "#2c2c34"; g.fill(); rr(x - 30, y - 154, 60, 8, 3); g.fill();
   for (const yy of [-96, -80]) ell(x, y + yy, 4, 4, OUTL); }
-function lamp(x, y, night) { g.fillStyle = "#3c3c46"; g.fillRect(x - 5, y - 110, 10, 110); if (night) ell(x, y - 120, 60, 60, "rgba(255,220,120,.18)");
+function lamp(x, y, night) { g.fillStyle = "#3c3c46"; g.fillRect(x - 5, y - 110, 10, 110); if (night) { ell(x, y - 120, 110, 110, "rgba(255,210,110,.22)"); ell(x, y - 120, 60, 60, "rgba(255,230,150,.35)"); ell(x, y + 6, 120, 40, "rgba(255,220,130,.25)"); }
   ell(x, y - 120, 20, 20, night ? "#ffe08a" : "#fff3c4", OUTL, 3); }
 
 // ---------- Figuren ----------
@@ -924,6 +924,9 @@ function drawEvent(now, t) {
 function snow(t, n) { const R = rng(7); g.fillStyle = "#fff"; for (let k = 0; k < n; k++) { const x0 = R() * W, sp = 60 + R() * 100, sz = 5 + R() * 8, y = (R() * H + t * sp) % H; g.beginPath(); g.arc(x0 + Math.sin(t + k) * 30, y, sz, 0, 7); g.fill(); } }
 
 // ---------- Tag & Nacht ----------
+function dayPhase() { const p = P.get("zeit"); if (p) return p;
+  const c = (Date.now() / 60000 / CFG.dayMin) % 1; return c < 0.5 ? "tag" : c < 0.65 ? "abend" : c < 0.92 ? "nacht" : "morgen"; }
+function lightsOn() { const p = dayPhase(); return p === "abend" || p === "nacht"; }
 function nightLevel() { const cyc = (Date.now() / 60000 / CFG.dayMin) % 1; return Math.max(0, Math.min(1, (Math.cos(cyc * Math.PI * 2) * -1 + 0.2) * 0.9)); }
 
 // ---------- Hauptschleife ----------
@@ -935,7 +938,7 @@ function frame(now) {
   updEvent(now); updDuel(now); updQuiz(now); updRace(now, Math.min(0.1, (now - lastFrame) / 1000));
   if (!focus || now - focus.t0 > CFG.focusSec * 1000) { nextFocus(now); camK = 0; }
   camK = Math.min(1, camK + (now - lastFrame) / 600); lastFrame = now;
-  const D = focus && focus.id ? S.d[focus.id] : null, nl = nightLevel(), night = nl > 0.5;
+  const D = focus && focus.id ? S.d[focus.id] : null, night = lightsOn();
   g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(BG, 0, 0);
   // Kamera-Flug: kurzer Zoom beim Wechsel
   const z = 1 + 0.08 * (1 - ease(camK)); g.setTransform(z, 0, 0, z, 540 * (1 - z), 1000 * (1 - z));
@@ -943,9 +946,9 @@ function frame(now) {
   else if (focus && focus.overview) drawOverview(t, night);
   else { goldText("NOVA CITY 2.0", 540, 900, 110, -0.03); txt("Schreib HAUS – dein eigener Bezirk!", 540, 1040, 46, "#fff", "center", 10, BROWN); }
   g.setTransform(1, 0, 0, 1, 0, 0);
-  if (nl > 0.02) { g.fillStyle = `rgba(40,30,110,${0.26 * nl})`; g.fillRect(0, 0, W, H); g.fillStyle = `rgba(255,140,60,${0.14 * (1 - Math.abs(nl - 0.5) * 2)})`; g.fillRect(0, 0, W, H); }
-  goldText("NOVA CITY LIVE", 540, 80, 84, -0.02);
-  drawWeather(t); hudTop(D); if (!EV && !RACE) sideInfo(D); drawEvent(now, t); drawMini(now, t); drawRace(now, t); drawParty(now, t); drawPopups(now); hudBottom(EV || RACE ? null : D, t); drawNews(t);
+  drawSky(t); drawWeather(t);
+  goldText("NOVA CITY LIVE", 540, 80, 84, -0.02); if (!EV && !RACE) weatherBadge(214, 640);
+  hudTop(D); if (!EV && !RACE) sideInfo(D); drawEvent(now, t); drawMini(now, t); drawRace(now, t); drawParty(now, t); drawPopups(now); hudBottom(EV || RACE ? null : D, t); drawNews(t);
   if (CFG.test) { g.fillStyle = "rgba(0,0,0,.5)"; g.fillRect(0, 1880, W, 40); txt("TEST · ws " + (wsOk ? "verbunden" : "aus") + " · " + rx + " Events · " + S.order.length + " Bezirke", 540, 1900, 24, "#fff"); }
 }
 requestAnimationFrame(frame);
@@ -961,12 +964,35 @@ function drawMini(now, t) {
     else { const shake = a < 2.4, ha = shake ? H[Math.floor(a * 6) % 3] : DUEL.ha, hb = shake ? H[(Math.floor(a * 6) + 1) % 3] : DUEL.hb;
       txt(ha, 300, 836, 40, "#3a8fd8"); txt(hb, 780, 836, 40, "#3a8fd8"); } }
 }
+function drawSky(t) {   // Tageszeit deutlich sichtbar
+  const ph = dayPhase();
+  if (ph === "abend" || ph === "morgen") {
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, ph === "abend" ? "rgba(255,110,60,.55)" : "rgba(255,180,200,.45)"); gr.addColorStop(0.45, "rgba(255,140,90,.18)"); gr.addColorStop(1, "rgba(120,60,140,.12)");
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    ell(ph === "abend" ? 860 : 220, 130, 130, 130, "rgba(255,200,100,.35)"); ell(ph === "abend" ? 860 : 220, 130, 85, 85, "#ffcf6a");
+  } else if (ph === "nacht") {
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, "rgba(10,15,60,.70)"); gr.addColorStop(0.5, "rgba(20,25,80,.45)"); gr.addColorStop(1, "rgba(20,20,70,.40)");
+    g.fillStyle = gr; g.fillRect(0, 0, W, H); const R = rng(17);
+    for (let k = 0; k < 70; k++) { const x = R() * W, y = R() * 520, s = 2 + R() * 3, tw = 0.5 + 0.5 * Math.sin(t * 2 + k); ell(x, y, s, s, `rgba(255,255,230,${0.4 + 0.6 * tw})`); }
+    ell(870, 130, 70, 70, "#fff6d0"); ell(895, 115, 60, 60, "rgba(20,25,80,.95)");
+  }
+}
 function drawWeather(t) {
   const w = weather(); if (w === "sonne") return; const R = rng(5);
-  if (w === "regen") { g.fillStyle = "rgba(60,80,120,.05)"; g.fillRect(0, 0, W, H); g.strokeStyle = "rgba(220,235,255,.55)"; g.lineWidth = 3;
-    for (let k = 0; k < 140; k++) { const x = R() * W, sp = 900 + R() * 400, y = (R() * H + t * sp) % H; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 10, y + 34); g.stroke(); } }
-  if (w === "schnee") snow(t, 90);
-  if (w === "regenbogen") { g.save(); g.globalAlpha = 0.45; ["#ff5050", "#ffa040", "#ffe050", "#60d060", "#50a0ff", "#9060e0"].forEach((c, i) => { g.beginPath(); g.arc(540, 1150, 900 - i * 28, Math.PI * 1.08, Math.PI * 1.92); g.strokeStyle = c; g.lineWidth = 28; g.stroke(); }); g.restore(); }
+  if (w === "regen") {
+    g.fillStyle = "rgba(40,60,100,.16)"; g.fillRect(0, 0, W, H);
+    for (let k = 0; k < 14; k++) { const x = (k * 97 + t * 12) % (W + 300) - 150, y = 40 + (k % 3) * 70; ell(x, y, 130, 60, "rgba(90,100,120,.85)"); ell(x + 70, y + 20, 110, 50, "rgba(110,120,140,.85)"); }
+    g.strokeStyle = "rgba(200,225,255,.85)"; g.lineWidth = 4; g.lineCap = "round";
+    for (let k = 0; k < 220; k++) { const x = R() * W, sp = 1300 + R() * 500, y = (R() * H + t * sp) % H; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 14, y + 52); g.stroke(); }
+    for (let k = 0; k < 40; k++) { const ph = (t * 2.2 + R()) % 1, x = R() * W, y = 700 + R() * 1100; g.strokeStyle = `rgba(220,240,255,${0.8 * (1 - ph)})`; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y, 8 + ph * 22, 3 + ph * 8, 0, 0, 7); g.stroke(); }
+  }
+  if (w === "schnee") { g.fillStyle = "rgba(235,245,255,.22)"; g.fillRect(0, 0, W, H); snow(t, 160); }
+  if (w === "regenbogen") { g.save(); g.globalAlpha = 0.55; ["#ff5050", "#ffa040", "#ffe050", "#60d060", "#50a0ff", "#9060e0"].forEach((c, i) => { g.beginPath(); g.arc(540, 1150, 900 - i * 28, Math.PI * 1.08, Math.PI * 1.92); g.strokeStyle = c; g.lineWidth = 28; g.stroke(); }); g.restore(); }
+}
+function weatherBadge(x, y) {
+  const ph = dayPhase(), w = weather();
+  const t = { tag: "☀️ Tag", abend: "🌇 Abend", nacht: "🌙 Nacht", morgen: "🌅 Morgen" }[ph] + "  ·  " + { sonne: "Sonnig", regen: "🌧️ Regen", schnee: "❄️ Schnee", regenbogen: "🌈 Regenbogen" }[w];
+  const s = 26; g.font = FONT(s); const wd = g.measureText(t).width + 40; rr(x - wd / 2, y - 24, wd, 48, 22); g.fillStyle = "rgba(255,248,228,.95)"; g.fill(); g.strokeStyle = BROWN; g.lineWidth = 4; g.stroke(); txt(t, x, y + 1, s, BROWN);
 }
 
 // ======================= Runde 3: Zeichnen =======================
@@ -990,7 +1016,7 @@ function seasonItem(k, x, y, t) {
     rr(x - 6, y - 84, 12, 16, 4); g.fillStyle = "#3c7a2c"; g.fill(); poly([[x - 20, y - 46], [x - 8, y - 46], [x - 14, y - 58]], "#ffe08a"); poly([[x + 8, y - 46], [x + 20, y - 46], [x + 14, y - 58]], "#ffe08a"); }
 }
 function dreamHouse(k, x, y, D, t, night) {
-  const win = night ? "#ffd772" : "#fff0b8";
+  const win = night ? "#ffcf4a" : "#fff0b8";
   if (k === "burg") {
     house(x, y, 160, 150, "#b8b0a4", "#8a8276", 2, night, null);
     for (const [dx, dy] of [[-150, 0], [150, 0], [0, 75]]) { const tx = x + dx, ty = y + dy; rr(tx - 36, ty - 260, 72, 260, 8); g.fillStyle = "#c8c0b4"; g.fill(); g.strokeStyle = OUTL; g.lineWidth = 4; g.stroke();
@@ -1175,10 +1201,11 @@ function ui() {
 function webFrame(now) {
   const t = now / 1000; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(BG, 0, 0);
   const D = VIEW || ME;
-  if (D) { const z = 1.08; g.setTransform(z, 0, 0, z, 540 * (1 - z), 1000 * (1 - z)); drawDistrict(D, t, false, false); g.setTransform(1, 0, 0, 1, 0, 0);
+  if (D) { const z = 1.08; g.setTransform(z, 0, 0, z, 540 * (1 - z), 1000 * (1 - z)); drawDistrict(D, t, lightsOn(), false); g.setTransform(1, 0, 0, 1, 0, 0);
     if (D.beet && ME && D.id === ME.id && beetStage(D) === 3) txt("Tippe ERNTEN!", 540, 1260, 40, "#fff", "center", 10, BROWN); }
   else { goldText("NOVA CITY", 540, 820, 120, -0.03); }
-  drawWeather(t); goldText(D && ME && D.id !== ME.id ? "BESUCH BEI @" + D.name.toUpperCase() : "NOVA CITY", 540, 250, D && ME && D.id !== ME.id ? fit("BESUCH BEI @" + D.name.toUpperCase(), 70, 1000) : 96, -0.02);
+  drawSky(t); drawWeather(t); goldText(D && ME && D.id !== ME.id ? "BESUCH BEI @" + D.name.toUpperCase() : "NOVA CITY", 540, 250, D && ME && D.id !== ME.id ? fit("BESUCH BEI @" + D.name.toUpperCase(), 70, 1000) : 96, -0.02);
+  weatherBadge(540, 1330);
   if (toastMsg && now - toastT < 3200) { const s = fit(toastMsg, 44, 940); g.font = FONT(s); const w = g.measureText(toastMsg).width + 70; card(540 - w / 2, 330, w, 100); txt(toastMsg, 540, 380, s, BROWN); }
 }
 window.addEventListener("load", () => { if (DEMO) document.getElementById("demo").style.display = ""; start(); ui(); });
