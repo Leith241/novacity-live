@@ -121,13 +121,14 @@ function earn(D, n, reason) {
   S.pot += Math.max(1, Math.round(n * 0.25)); checkGoal();
   if (!D.days.includes(dayKey())) { D.days.push(dayKey()); if (D.days.length > 60) D.days.shift(); }
   save();
-  if (D.wish && SHOP[D.wish] && canBuy(D, D.wish) && D.taler >= priceOf(D, D.wish)) { const k = D.wish; D.wish = null; setTimeout(() => buy(D, k, true), 400); }
+  checkWish(D);
 }
+function checkWish(D) { if (D.wish && SHOP[D.wish] && canBuy(D, D.wish) && D.taler >= priceOf(D, D.wish)) { const k = D.wish; D.wish = null; setTimeout(() => buy(D, k, true), 400); } }
 // ---------- Tagesaufgaben ----------
 const TASKS = [{ k: "c", need: 5, text: "5 Kommentare", prize: 150 }, { k: "l", need: 50, text: "50 Likes", prize: 120 }, { k: "v", need: 1, text: "1 Besuch (BESUCH @name)", prize: 100 }];
 function task(D) { if (!D.task || D.task.day !== dayKey()) D.task = { day: dayKey(), c: 0, l: 0, v: 0, done: [] }; return D.task; }
 function taskProgress(D, k, n) { const T = task(D); T[k] = (T[k] || 0) + n;
-  for (const tk of TASKS) if (tk.k === k && !T.done.includes(k) && T[k] >= tk.need) { T.done.push(k); D.taler += tk.prize; S.today[D.id] = (S.today[D.id] || 0) + tk.prize;
+  for (const tk of TASKS) if (tk.k === k && !T.done.includes(k) && T[k] >= tk.need) { T.done.push(k); earn(D, tk.prize);
     popup("Bonus-Truhe!", "@" + D.name + " · " + tk.text + " · +" + tk.prize, "#e0a020"); say("Tagesaufgabe geschafft, @" + D.name + "!", "aufgabe"); enqueue(D.id, true); ding(3); } save(); }
 function currentTask(D) { const T = task(D); return TASKS.find(tk => !T.done.includes(tk.k)) ? Object.assign({ have: T[TASKS.find(tk => !T.done.includes(tk.k)).k] || 0 }, TASKS.find(tk => !T.done.includes(tk.k))) : null; }
 function bestToday() { let b = null, v = 0; for (const id in S.today) if (S.today[id] > v && S.d[id]) { v = S.today[id]; b = id; } return b ? { id: b, name: S.d[b].name, v } : null; }
@@ -178,6 +179,8 @@ const lastComment = {}, lastBuy = {}, lastVisit = {};
 // ---------- Wer ist gerade wirklich aktiv? (Schwierigkeit passt sich an) ----------
 const chatSeen = {}; let VIEWERS = 0;
 function activeNow(min = 5) { const t = Date.now() - min * 60000; let n = 0; for (const k in chatSeen) if (chatSeen[k] > t) n++; return n; }
+function busy() { return !!(EV || events.length || QUIZ || DUEL || RACE); }
+function someoneHere() { return activeNow(10) > 0; }
 function crowd() { const a = activeNow(5); return a > 0 ? a : Math.ceil(VIEWERS * 0.3); }   // Schreiber der letzten 5 Min., sonst ca. 30 % der Zuschauer
 function getD(id, name) { const D = S.d[id]; if (D && name && D.name !== name) D.name = name; return D; }
 function norm(w) { w = w.toLowerCase().replace(/^!/, "").replace(/[.,!?]+$/, ""); return ALIAS[w] || w; }
@@ -203,12 +206,14 @@ function onChat(id, name, text, isMod) {
   if ((isMod || (CFG.host && id.toLowerCase() === CFG.host)) && /^!(quiz|rad|eis|rennen|party|bolzen)$/i.test(String(text || "").trim())) { modCmd(String(text).trim().slice(1).toLowerCase()); return; }
   const words = String(text || "").trim().split(/\s+/); const w0 = norm(words[0] || ""), w1 = norm(words[1] || "");
   // Ereignis-Befehle
-  if (EV && EV.type === "ice" && EV.phase === "run" && (w0 === "föhn" || w0 === "foehn" || w0 === "fön")) { EV.per[id] = (EV.per[id] || 0) + 1; if (EV.per[id] <= 4) EV.count++; if (D) EV.helpers.add(id); }
+  if (EV && EV.type === "ice" && EV.phase === "run" && (w0 === "föhn" || w0 === "foehn" || w0 === "fön")) { EV.per[id] = (EV.per[id] || 0) + 1; if (EV.per[id] <= 4) EV.count++; if (!D) { D = newDistrict(id, name); } EV.helpers.add(id); }
   if (EV && EV.type === "wheel" && EV.phase === "join" && (w0 === "glück" || w0 === "glueck" || w0 === "gluck")) { if (!D) { D = newDistrict(id, name); } EV.players.add(id); }
   if (w0 === "haus" || w0 === "bezirk") {
     if (!D) { D = newDistrict(id, name); earn(D, INCOME.join); news("@" + name + " ist nach Nova City gezogen"); popup("Neuer Bezirk!", "@" + name + " zieht ein", "#2fa86a"); say("Willkommen in deinem Bezirk, @" + name + "!", "willkommen"); ding(2); }
     enqueue(id, true); return;
   }
+  const quizRight = QUIZ && QUIZ.phase === "run" && QUIZ.a.some(x => { const t = String(text || "").toLowerCase().trim(); return t === x || t.split(/\s+/).includes(x); });
+  if (!D && (quizRight || (BOLZ && w0 === "bolzen"))) { D = newDistrict(id, name); earn(D, INCOME.join); news("@" + name + " ist nach Nova City gezogen"); }
   if (!D) return;
   const now = Date.now();
   const back = D.lastSeenDay && D.lastSeenDay !== dayKey(); D.lastSeenDay = dayKey();
@@ -234,13 +239,13 @@ function onChat(id, name, text, isMod) {
 }
 function canBuy(D, key) {
   const it = SHOP[key];
-  if (it.kind === "up" && key === "stockwerk") return D.floors < MAX_FLOORS;
+  if (it.kind === "up" && key === "stockwerk") return !D.dream && D.floors < MAX_FLOORS;
   if (it.kind === "up" && key === "garage") return !D.garage;
-  if (it.kind === "shop") return D.shop !== key;
+  if (it.kind === "shop") return !D.dream && D.shop !== key;
   if (it.kind === "deco") return !D.items.includes(key);
   if (it.kind === "pet") return D.pets.filter(p => p.replace("*", "") === key).length < 2 && D.pets.length < 6;
   if (it.kind === "beet") return !D.beet;
-  if (it.kind === "dream") return D.dream !== key;
+  if (it.kind === "dream") return !D.dream || it.price > SHOP[D.dream].price;
   if (it.kind === "season") return seasonOk(key) && D.season !== key;
   return true;
 }
@@ -276,11 +281,12 @@ function visit(D, who) {
   const now = Date.now(); if (lastVisit[D.id] && now - lastVisit[D.id] < 60000) return;
   const T = S.order.map(k => S.d[k]).find(x => x.name.toLowerCase() === who || x.id.toLowerCase() === who);
   if (!T || T.id === D.id) return; lastVisit[D.id] = now;
-  earn(D, 50); earn(T, 50); taskProgress(D, "v", 1); T.visitor = { name: D.name, t: now }; enqueue(T.id, true);
-  popup("Besuch!", "@" + D.name + " besucht @" + T.name + "  +50", "#3a8fd8"); say("@" + D.name + " besucht @" + T.name + "!", "besuch"); ding(1);
+  D.visited = D.visited && D.visited.day === dayKey() ? D.visited : { day: dayKey(), ids: [] }; const paid = !D.visited.ids.includes(T.id);
+  if (paid) { D.visited.ids.push(T.id); earn(D, 50); earn(T, 50); taskProgress(D, "v", 1); } T.visitor = { name: D.name, t: now }; enqueue(T.id, true);
+  popup("Besuch!", "@" + D.name + " besucht @" + T.name + (paid ? "  +50" : ""), "#3a8fd8"); say("@" + D.name + " besucht @" + T.name + "!", "besuch"); ding(1);
 }
 // Zeit-Einkommen: wer in den letzten 5 Minuten aktiv war, bekommt pro Minute Taler
-setInterval(() => { if (WEBMODE) return; const now = Date.now(); for (const id of S.order) { const D = S.d[id]; if (now - D.last < 5 * 60000) { D.taler += INCOME.minute + D.pets.length + D.items.length; } } save(); }, 60000);
+setInterval(() => { if (WEBMODE) return; const now = Date.now(); for (const id of S.order) { const D = S.d[id]; if (now - D.last < 5 * 60000) { D.taler += rate(D); checkWish(D); } } save(); }, 60000);
 function rate(D) { return INCOME.minute + D.pets.length + D.items.length; }
 
 // ---------- Ereignisse: Glücksrad & Eiswelle ----------
@@ -288,7 +294,7 @@ const PRIZES = [{ t: "200 Taler", v: 200 }, { t: "500 Taler", v: 500 }, { t: "Sc
                 { t: "Grill", item: "grill" }, { t: "300 Taler", v: 300 }, { t: "Trampolin", item: "trampolin" }, { t: "100 Taler", v: 100 }];
 let nextWheel = Date.now() + CFG.wheelMin * 60000, nextIce = Date.now() + CFG.iceMin * 60000;
 setInterval(() => { if (WEBMODE) return;
-  const now = Date.now(); if (EV || events.length) return;
+  const now = Date.now(); if (busy() || !someoneHere()) return;
   if (S.order.length && now > nextWheel) { nextWheel = now + CFG.wheelMin * 60000; pushEvent({ type: "wheel" }); }
   else if (S.order.length && now > nextIce) { nextIce = now + CFG.iceMin * 60000; pushEvent({ type: "ice" }); }
 }, 1000);
@@ -394,7 +400,7 @@ function namePet(D, kind, nm) {
 }
 // ---------- Bolzen-Besuch ----------
 let BOLZ = null, nextBolz = Date.now() + 8 * 60000;
-setInterval(() => { if (WEBMODE) return; if (BOLZ || EV || !focus || !focus.id || Date.now() < nextBolz) return;
+setInterval(() => { if (WEBMODE) return; if (BOLZ || busy() || !someoneHere() || !focus || !focus.id || Date.now() < nextBolz) return;
   BOLZ = { id: focus.id, t0: performance.now(), until: Date.now() + 25000 }; nextBolz = Date.now() + (6 + Math.random() * 6) * 60000; say("Huch, da ist Bolzen! Schreib BOLZEN!", "bolzenda"); }, 2000);
 setInterval(() => { if (WEBMODE) return; if (BOLZ && Date.now() > BOLZ.until) BOLZ = null; }, 1000);
 function bolzenFound(D) { if (!BOLZ) return; BOLZ = null; earn(D, 150); popup("Bolzen gefunden!", "@" + D.name + " · +150 Taler", "#c48852"); say("Wuff! Gut gemacht, @" + D.name + "!", "bolzengefunden"); enqueue(D.id, true); ding(3); }
@@ -410,7 +416,8 @@ function updDuel(now) {
   if (DUEL.phase === "wait" && a > 30) { DUEL = null; say("Kein JA – das Duell fällt aus."); return; }
   if (DUEL.phase === "fight" && a > 0 && !DUEL.ha) { const H = ["SCHERE", "STEIN", "PAPIER"]; const ia = Math.floor(Math.random() * 3) % 3, ib = (ia + 1 + (Math.random() < 0.5 ? 0 : 1)) % 3; DUEL.ha = H[ia]; DUEL.hb = H[ib];
     const wins = { SCHERE: "PAPIER", STEIN: "SCHERE", PAPIER: "STEIN" }; DUEL.win = wins[DUEL.ha] === DUEL.hb ? DUEL.a : DUEL.b; }
-  if (DUEL.phase === "fight" && a > 4.5) { const W = S.d[DUEL.win], L = S.d[DUEL.win === DUEL.a ? DUEL.b : DUEL.a]; earn(W, 50); earn(L, 10);
+  if (DUEL.phase === "fight" && a > 4.5) { const W = S.d[DUEL.win], L = S.d[DUEL.win === DUEL.a ? DUEL.b : DUEL.a]; const dk = dayKey(); for (const X of [W, L]) X.duels = X.duels && X.duels.day === dk ? X.duels : { day: dk, n: 0 };
+    const pay = W.duels.n < 5; W.duels.n++; L.duels.n++; if (pay) { earn(W, 50); earn(L, 10); }
     popup("Duell gewonnen!", "@" + W.name + " +50 · @" + L.name + " +10", "#d6463c"); say("@" + W.name + " gewinnt das Duell!", "duellsieg"); ding(3); DUEL.phase = "done"; DUEL.t0 = now; }
   if (DUEL.phase === "done" && a > 3) DUEL = null;
 }
@@ -424,7 +431,7 @@ const QUIZ_Q = [["Wie viele Beine hat eine Spinne?", ["8", "acht"]], ["Welche Fa
   ["Welche Jahreszeit kommt nach dem Winter?", ["frühling", "fruehling"]], ["Wie viele Räder hat ein Fahrrad?", ["2", "zwei"]], ["Was ist gefrorenes Wasser?", ["eis"]],
   ["Wie heißt der Erdtrabant?", ["mond"]], ["Wie viele Spieler hat eine Fußballmannschaft auf dem Feld?", ["11", "elf"]]];
 let QUIZ = null, nextQuiz = Date.now() + 15 * 60000, quizIdx = Math.floor(Math.random() * QUIZ_Q.length);
-setInterval(() => { if (WEBMODE) return; if (QUIZ || EV || DUEL || !S.order.length || Date.now() < nextQuiz) return; nextQuiz = Date.now() + 15 * 60000;
+setInterval(() => { if (WEBMODE) return; if (busy() || !someoneHere() || !S.order.length || Date.now() < nextQuiz) return; nextQuiz = Date.now() + 15 * 60000;
   const q = QUIZ_Q[quizIdx++ % QUIZ_Q.length]; QUIZ = { q: q[0], a: q[1], phase: "run", t0: performance.now() }; omaSays("Quizfrage! " + q[0]); playVoice("quiz"); ding(2); }, 2000);
 function quizCheck(D, text) { const t = String(text || "").toLowerCase().trim(); if (!QUIZ.a.some(x => t === x || t.split(/\s+/).includes(x))) return false;
   QUIZ.phase = "won"; QUIZ.win = D.name; QUIZ.t1 = performance.now(); earn(D, 200); popup("Richtig: " + QUIZ.a[0].toUpperCase(), "@" + D.name + " · +200 Taler", "#2fa86a"); omaSays("Richtig, @" + D.name + "! Fein gemacht."); enqueue(D.id, true); ding(3); return true; }
@@ -475,11 +482,12 @@ setInterval(() => { if (WEBMODE) return; if (PARTY && performance.now() - PARTY.
 // ---------- Tier-Rennen ----------
 let RACE = null, nextRace = Date.now() + 25 * 60000;
 function startRace() {
-  const withPets = S.order.map(k => S.d[k]).filter(d => d.pets.length).sort(() => Math.random() - 0.5).slice(0, 5); if (withPets.length < 2) return false;
+  const all = S.order.map(k => S.d[k]).filter(d => d.pets.length).sort(() => Math.random() - 0.5), here = all.filter(d => chatSeen[d.id] && Date.now() - chatSeen[d.id] < 15 * 60000);
+  const withPets = [...here, ...all.filter(d => !here.includes(d))].slice(0, 5); if (withPets.length < 2) return false;
   RACE = { t0: performance.now(), dur: 20, runners: withPets.map(d => ({ id: d.id, name: d.name, pet: d.pets[Math.floor(Math.random() * d.pets.length)], x: 0, boost: 0 })), phase: "run" };
   say("Tier-Rennen! Schreibt LOS!", "rennen"); ding(2); return true;
 }
-setInterval(() => { if (WEBMODE) return; if (RACE || EV || QUIZ || DUEL || Date.now() < nextRace) return; nextRace = Date.now() + 25 * 60000; startRace(); }, 2000);
+setInterval(() => { if (WEBMODE) return; if (busy() || !someoneHere() || Date.now() < nextRace) return; nextRace = Date.now() + 25 * 60000; startRace(); }, 2000);
 function raceCheer(D) { if (!RACE || RACE.phase !== "run") return; const r = RACE.runners.find(x => x.id === D.id); if (r) r.boost += 1; else { const o = RACE.runners[Math.floor(Math.random() * RACE.runners.length)]; o.boost += 0.4; } }
 function updRace(now, dt) {
   if (!RACE) return; const a = (now - RACE.t0) / 1000;
@@ -490,7 +498,7 @@ function updRace(now, dt) {
   if (RACE.phase === "done" && now - RACE.t1 > 4000) RACE = null;
 }
 // ---------- Stadt gegen Gloria ----------
-setInterval(() => { if (WEBMODE) return; if (!S.order.length) return; S.gloria = (S.gloria || 0) + 100 / 45;   // Gloria braucht ~45 Min. ohne eure Hilfe
+setInterval(() => { if (WEBMODE) return; if (!S.order.length || !someoneHere()) return; S.gloria = (S.gloria || 0) + 100 / 45;   // Gloria braucht ~45 Min. ohne eure Hilfe
   if (S.gloria >= 100) { S.gloria = 0; S.gloriaWins = (S.gloriaWins || 0) + 1; news("Gloria hat ihr Glitzerviertel fertig!"); say("Gloria war schneller! Jetzt kommt die Eiswelle!", "gloriaschneller"); pushEvent({ type: "ice" }); }
   save(); }, 60000);
 // ---------- Mod-Befehle ----------
@@ -522,7 +530,7 @@ async function cloudPush() {
   if (!r.ok) throw 0; const j = await r.json(); for (const id of j.rejected || []) { delete cloudHash[id]; if (S.d[id]) S.d[id].ver = -1; }
 }
 async function cloudLoop() { try { await cloudPull(); await cloudPush(); cloudOk = true; } catch (e) { cloudOk = false; } }
-if (CFG.api && !WEBMODE) { cloudPull(true).then(() => { for (const id of S.order) cloudHash[id] = cloudHash[id] || ""; }).catch(() => {}); setInterval(cloudLoop, 8000); }
+if (CFG.api && !WEBMODE) { cloudPull(true).then(() => { for (const id of S.order) cloudHash[id] = cloudHash[id] || ""; }).catch(() => {}); setInterval(() => cloudPull().catch(() => {}), 15000); setInterval(() => cloudPush().then(() => cloudOk = true).catch(() => cloudOk = false), 30000); }
 async function linkWeb(id, name, code) {
   if (!CFG.api || !CFG.key) return;
   try { const r = await fetch(CFG.api + "/api/live/link", { method: "POST", headers: { "Content-Type": "application/json", "X-Key": CFG.key }, body: JSON.stringify({ code, tiktokId: id, name }) });
