@@ -21,6 +21,7 @@ html,body{margin:0;background:#000;overflow:hidden}
 </div>
 <script>
 "use strict";
+const WEBMODE = !!window.NC_WEB;
 // ======================= Nova City 2.0 LIVE =======================
 // Ein Zuschauer = ein Bezirk. Taler nur durch Kommentare, Likes, Follows und Zeit – Geschenke haben KEINE Wirkung.
 const P = new URLSearchParams(location.search);
@@ -33,9 +34,11 @@ const CFG = {
   iceMin: parseFloat(P.get("eis") || "20"),      // Gloria-Eiswelle alle X Minuten
   dayMin: parseFloat(P.get("tag") || "12"),      // ein Tag-Nacht-Zyklus in Minuten
   sound: P.get("sound") !== "0",
-  host: (P.get("host") || "").toLowerCase(),   // dein TikTok-Name: darf Mod-Befehle nutzen
+  host: (P.get("host") || "").toLowerCase(),
+  api: P.get("api") || "",                     // Cloudflare-Worker-Adresse (Website-Sync)
+  key: P.get("key") || "",                     // Admin-Schlüssel (nur im LIVE-Link!)   // dein TikTok-Name: darf Mod-Befehle nutzen
 };
-const KEY = "novacity2_v1";
+const KEY = WEBMODE ? "novacity2_webcache" : "novacity2_v1";
 const W = 1080, H = 1920;
 
 // ---------- Shop ----------
@@ -100,7 +103,7 @@ function rollWeek() { const k = weekKey(); if (S.weekKey !== k) { if (S.weekKey)
     top.forEach(([id, v], i) => { if (S.d[id]) S.statues.push({ id, name: S.d[id].name, place: i + 1, week: S.weekKey }); }); if (S.statues.length > 30) S.statues = S.statues.slice(-30); }
   S.weekKey = k; S.week = {}; save(); } }
 function weekTop() { return Object.entries(S.week || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).filter(([id]) => S.d[id]).map(([id, v]) => ({ name: S.d[id].name, v })); }
-rollDay(); rollWeek(); setInterval(() => { rollDay(); rollWeek(); }, 60000);
+rollDay(); rollWeek(); setInterval(() => { if (WEBMODE) return; rollDay(); rollWeek(); }, 60000);
 
 function streetOf(D) { return STREETS[Math.floor(D.idx / 6) % STREETS.length] + (D.idx >= 60 ? " " + (1 + Math.floor(D.idx / 60)) : ""); }
 function levelOf(D) { let l = 1; for (let i = 1; i < LEVELS.length; i++) if (D.spent >= LEVELS[i]) l = i + 1; return l; }
@@ -215,6 +218,7 @@ function onChat(id, name, text, isMod) {
   else react(D, String(text || "").toLowerCase());
   if (w0 === "farbe" && COLORS[w1]) return buyColor(D, "wall", w1);
   if (w0 === "dach" && COLORS[w1]) return buyColor(D, "roof", w1);
+  if (w0 === "code" && /^\d{4}$/.test(w1)) return linkWeb(id, name, w1);
   if (w0 === "ernte" || w0 === "ernten") return harvest(D);
   if ((w0 === "sterne" || w0 === "stern") && /^[1-5]$/.test(w1)) return rate5(D, +w1);
   if (/^[1-5]$/.test(w0) && (w1 === "sterne" || w1 === "stern")) return rate5(D, +w0);
@@ -271,14 +275,14 @@ function visit(D, who) {
   popup("Besuch!", "@" + D.name + " besucht @" + T.name + "  +50", "#3a8fd8"); say("@" + D.name + " besucht @" + T.name + "!", "besuch"); ding(1);
 }
 // Zeit-Einkommen: wer in den letzten 5 Minuten aktiv war, bekommt pro Minute Taler
-setInterval(() => { const now = Date.now(); for (const id of S.order) { const D = S.d[id]; if (now - D.last < 5 * 60000) { D.taler += INCOME.minute + D.pets.length + D.items.length; } } save(); }, 60000);
+setInterval(() => { if (WEBMODE) return; const now = Date.now(); for (const id of S.order) { const D = S.d[id]; if (now - D.last < 5 * 60000) { D.taler += INCOME.minute + D.pets.length + D.items.length; } } save(); }, 60000);
 function rate(D) { return INCOME.minute + D.pets.length + D.items.length; }
 
 // ---------- Ereignisse: Glücksrad & Eiswelle ----------
 const PRIZES = [{ t: "200 Taler", v: 200 }, { t: "500 Taler", v: 500 }, { t: "Schneemann", item: "schneemann" }, { t: "1.000 Taler", v: 1000 },
                 { t: "Grill", item: "grill" }, { t: "300 Taler", v: 300 }, { t: "Trampolin", item: "trampolin" }, { t: "100 Taler", v: 100 }];
 let nextWheel = Date.now() + CFG.wheelMin * 60000, nextIce = Date.now() + CFG.iceMin * 60000;
-setInterval(() => {
+setInterval(() => { if (WEBMODE) return;
   const now = Date.now(); if (EV || events.length) return;
   if (S.order.length && now > nextWheel) { nextWheel = now + CFG.wheelMin * 60000; pushEvent({ type: "wheel" }); }
   else if (S.order.length && now > nextIce) { nextIce = now + CFG.iceMin * 60000; pushEvent({ type: "ice" }); }
@@ -334,7 +338,7 @@ function handle(msg) {
   else if (ev === "like") onLike(id, name, d.likeCount || 1);
   else if (ev === "chat") onChat(id, name, d.comment, isMod);
 }
-connect();
+if (!WEBMODE) connect();
 
 // ---------- Ton ----------
 let AC = null;
@@ -383,9 +387,9 @@ function namePet(D, kind, nm) {
 }
 // ---------- Bolzen-Besuch ----------
 let BOLZ = null, nextBolz = Date.now() + 8 * 60000;
-setInterval(() => { if (BOLZ || EV || !focus || !focus.id || Date.now() < nextBolz) return;
+setInterval(() => { if (WEBMODE) return; if (BOLZ || EV || !focus || !focus.id || Date.now() < nextBolz) return;
   BOLZ = { id: focus.id, t0: performance.now(), until: Date.now() + 25000 }; nextBolz = Date.now() + (6 + Math.random() * 6) * 60000; say("Huch, da ist Bolzen! Schreib BOLZEN!", "bolzenda"); }, 2000);
-setInterval(() => { if (BOLZ && Date.now() > BOLZ.until) BOLZ = null; }, 1000);
+setInterval(() => { if (WEBMODE) return; if (BOLZ && Date.now() > BOLZ.until) BOLZ = null; }, 1000);
 function bolzenFound(D) { if (!BOLZ) return; BOLZ = null; earn(D, 150); popup("Bolzen gefunden!", "@" + D.name + " · +150 Taler", "#c48852"); say("Wuff! Gut gemacht, @" + D.name + "!", "bolzengefunden"); enqueue(D.id, true); ding(3); }
 // ---------- Duell ----------
 let DUEL = null; const lastDuel = {};
@@ -413,7 +417,7 @@ const QUIZ_Q = [["Wie viele Beine hat eine Spinne?", ["8", "acht"]], ["Welche Fa
   ["Welche Jahreszeit kommt nach dem Winter?", ["frühling", "fruehling"]], ["Wie viele Räder hat ein Fahrrad?", ["2", "zwei"]], ["Was ist gefrorenes Wasser?", ["eis"]],
   ["Wie heißt der Erdtrabant?", ["mond"]], ["Wie viele Spieler hat eine Fußballmannschaft auf dem Feld?", ["11", "elf"]]];
 let QUIZ = null, nextQuiz = Date.now() + 15 * 60000, quizIdx = Math.floor(Math.random() * QUIZ_Q.length);
-setInterval(() => { if (QUIZ || EV || DUEL || !S.order.length || Date.now() < nextQuiz) return; nextQuiz = Date.now() + 15 * 60000;
+setInterval(() => { if (WEBMODE) return; if (QUIZ || EV || DUEL || !S.order.length || Date.now() < nextQuiz) return; nextQuiz = Date.now() + 15 * 60000;
   const q = QUIZ_Q[quizIdx++ % QUIZ_Q.length]; QUIZ = { q: q[0], a: q[1], phase: "run", t0: performance.now() }; omaSays("Quizfrage! " + q[0]); playVoice("quiz"); ding(2); }, 2000);
 function quizCheck(D, text) { const t = String(text || "").toLowerCase().trim(); if (!QUIZ.a.some(x => t === x || t.split(/\s+/).includes(x))) return false;
   QUIZ.phase = "won"; QUIZ.win = D.name; QUIZ.t1 = performance.now(); earn(D, 200); popup("Richtig: " + QUIZ.a[0].toUpperCase(), "@" + D.name + " · +200 Taler", "#2fa86a"); omaSays("Richtig, @" + D.name + "! Fein gemacht."); enqueue(D.id, true); ding(3); return true; }
@@ -434,7 +438,7 @@ document.addEventListener("keydown", e => { if (e.key === "e" || e.key === "E") 
 let NEWS = S.news || [];
 function news(t) { NEWS.unshift(t); NEWS.length = Math.min(NEWS.length, 12); S.news = NEWS; save(); }
 // ---------- Garten ----------
-const GROW_MIN = 5;
+const GROW_MIN = 15;
 function beetStage(D) { if (!D.beet) return -1; return Math.min(3, Math.floor((Date.now() - D.beet.t) / (GROW_MIN * 60000 / 3))); }
 function harvest(D) {
   if (!D.beet) { popup("Kein Beet", "@" + D.name + " · schreib BEET (200 Taler)", "#8a6a4a"); return; }
@@ -459,7 +463,7 @@ function party(D) {
     PARTY.who.forEach(id => earn(S.d[id], 20)); say("PARTY in Nova City!", "party"); news("Große Party in Nova City!"); ding(3); }
   else popup("PARTY " + partyWho.size + "/5", "Noch " + (5 - partyWho.size) + " Leute schreiben PARTY", "#a77be0");
 }
-setInterval(() => { if (PARTY && performance.now() - PARTY.t0 > 15000) PARTY = null; }, 500);
+setInterval(() => { if (WEBMODE) return; if (PARTY && performance.now() - PARTY.t0 > 15000) PARTY = null; }, 500);
 // ---------- Tier-Rennen ----------
 let RACE = null, nextRace = Date.now() + 25 * 60000;
 function startRace() {
@@ -467,7 +471,7 @@ function startRace() {
   RACE = { t0: performance.now(), dur: 20, runners: withPets.map(d => ({ id: d.id, name: d.name, pet: d.pets[Math.floor(Math.random() * d.pets.length)], x: 0, boost: 0 })), phase: "run" };
   say("Tier-Rennen! Schreibt LOS!", "rennen"); ding(2); return true;
 }
-setInterval(() => { if (RACE || EV || QUIZ || DUEL || Date.now() < nextRace) return; nextRace = Date.now() + 25 * 60000; startRace(); }, 2000);
+setInterval(() => { if (WEBMODE) return; if (RACE || EV || QUIZ || DUEL || Date.now() < nextRace) return; nextRace = Date.now() + 25 * 60000; startRace(); }, 2000);
 function raceCheer(D) { if (!RACE || RACE.phase !== "run") return; const r = RACE.runners.find(x => x.id === D.id); if (r) r.boost += 1; else { const o = RACE.runners[Math.floor(Math.random() * RACE.runners.length)]; o.boost += 0.4; } }
 function updRace(now, dt) {
   if (!RACE) return; const a = (now - RACE.t0) / 1000;
@@ -478,7 +482,7 @@ function updRace(now, dt) {
   if (RACE.phase === "done" && now - RACE.t1 > 4000) RACE = null;
 }
 // ---------- Stadt gegen Gloria ----------
-setInterval(() => { if (!S.order.length) return; S.gloria = (S.gloria || 0) + 100 / 45;   // Gloria braucht ~45 Min. ohne eure Hilfe
+setInterval(() => { if (WEBMODE) return; if (!S.order.length) return; S.gloria = (S.gloria || 0) + 100 / 45;   // Gloria braucht ~45 Min. ohne eure Hilfe
   if (S.gloria >= 100) { S.gloria = 0; S.gloriaWins = (S.gloriaWins || 0) + 1; news("Gloria hat ihr Glitzerviertel fertig!"); say("Gloria war schneller! Jetzt kommt die Eiswelle!", "gloriaschneller"); pushEvent({ type: "ice" }); }
   save(); }, 60000);
 // ---------- Mod-Befehle ----------
@@ -486,6 +490,40 @@ function modCmd(c) {
   if (c === "quiz") nextQuiz = 0; else if (c === "rad") pushEvent({ type: "wheel" }); else if (c === "eis") pushEvent({ type: "ice" });
   else if (c === "rennen") { if (!startRace()) popup("Kein Rennen möglich", "Mindestens 2 Bezirke mit Tieren nötig", "#8a6a4a"); }
   else if (c === "party") { PARTY = { t0: performance.now(), who: [] }; say("PARTY in Nova City!", "party"); } else if (c === "bolzen") nextBolz = 0;
+}
+
+
+// ======================= Cloud (Website-Sync) =======================
+let cloudOk = false, cloudSince = 0, cloudHash = {};
+function dHash(D) { const c = Object.assign({}, D); delete c.ver; delete c.visitor; delete c.likeMin; delete c.likeMinT; return JSON.stringify(c); }
+async function cloudPull(full) {
+  if (!CFG.api) return; const r = await fetch(CFG.api + "/api/state?since=" + (full ? 0 : cloudSince), { cache: "no-store" }); if (!r.ok) throw 0; const j = await r.json();
+  for (const row of j.districts) { cloudSince = Math.max(cloudSince, row.updated); const L = S.d[row.id];
+    if (row.data && row.data.movedTo) { if (L && row.id.startsWith("web_")) { delete S.d[row.id]; S.order = S.order.filter(x => x !== row.id); } continue; }
+    if (!L || (row.ver | 0) > (L.ver | 0)) { const keep = L ? { last: L.last, likeMin: L.likeMin, likeMinT: L.likeMinT } : { last: 0 };
+      S.d[row.id] = Object.assign({ petNames: {}, items: [], pets: [], days: [], floors: 1 }, row.data, keep, { id: row.id, name: row.name, ver: row.ver | 0 });
+      if (!S.order.includes(row.id)) S.order.push(row.id); cloudHash[row.id] = dHash(S.d[row.id]); } }
+  cloudOk = true;
+}
+async function cloudPush() {
+  if (!CFG.api || !CFG.key || WEBMODE) return; const out = [];
+  for (const id of S.order) { const D = S.d[id]; if (!D) continue; const h = dHash(D); if (cloudHash[id] !== h) { D.ver = (D.ver | 0) + 1; cloudHash[id] = h; out.push({ id, name: D.name, ver: D.ver, data: D }); } }
+  const city = { pot: S.pot, goalIdx: S.goalIdx, built: S.built.slice(-20), statues: S.statues.slice(-10), news: (S.news || []).slice(0, 12), gloria: S.gloria || 0,
+                 weekTop: weekTop(), best: bestToday(), street: bestStreet(), n: S.order.length };
+  const r = await fetch(CFG.api + "/api/live/sync", { method: "POST", headers: { "Content-Type": "application/json", "X-Key": CFG.key }, body: JSON.stringify({ districts: out.slice(0, 200), city }) });
+  if (!r.ok) throw 0; const j = await r.json(); for (const id of j.rejected || []) { delete cloudHash[id]; if (S.d[id]) S.d[id].ver = -1; }
+}
+async function cloudLoop() { try { await cloudPull(); await cloudPush(); cloudOk = true; } catch (e) { cloudOk = false; } }
+if (CFG.api && !WEBMODE) { cloudPull(true).then(() => { for (const id of S.order) cloudHash[id] = cloudHash[id] || ""; }).catch(() => {}); setInterval(cloudLoop, 8000); }
+async function linkWeb(id, name, code) {
+  if (!CFG.api || !CFG.key) return;
+  try { const r = await fetch(CFG.api + "/api/live/link", { method: "POST", headers: { "Content-Type": "application/json", "X-Key": CFG.key }, body: JSON.stringify({ code, tiktokId: id, name }) });
+    if (!r.ok) { popup("Code falsch oder alt", "@" + name + " · neuen Code auf der Website holen", "#8a6a4a"); return; }
+    const j = await r.json(), d = j.district; const L = S.d[id] || {};
+    S.d[id] = Object.assign({ petNames: {}, days: [] }, d.data, { id, name, ver: d.ver, last: Date.now(), idx: L.idx ?? S.order.length });
+    if (!S.order.includes(id)) S.order.push(id); cloudHash[id] = dHash(S.d[id]); save();
+    popup("Website verbunden!", "@" + name + " · Bezirk zusammengeführt", "#2fa86a"); say("Website verbunden! Jetzt kannst du auch ohne LIVE spielen.", "verbunden"); enqueue(id, true); news("@" + name + " spielt jetzt auch auf der Website"); ding(3);
+  } catch (e) {}
 }
 
 </script>
@@ -685,6 +723,7 @@ function petPos(D, k, t) {   // Tiere laufen auf einer Runde ums Haus
   const p = Pm(a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q); return { x: p[0], y: p[1], flip: Pm(...b)[0] < Pm(...a)[0] };
 }
 function drawDistrict(D, t, night, frozen) {
+  if (!D.wall) D.wall = WALL[(D.idx | 0) % 6]; if (!D.roof) D.roof = ROOF[(D.idx | 0) % 6]; D.items = D.items || []; D.pets = D.pets || []; D.floors = D.floors || 1;
   const T0 = Pm(-0.6, -0.6), R0 = Pm(4.6, -0.6), B0 = Pm(4.6, 4.6), L0 = Pm(-0.6, 4.6);
   poly([[T0[0], T0[1] + 30], [R0[0], R0[1] + 30], [B0[0], B0[1] + 30], [L0[0], L0[1] + 30]], "#5a3c28");
   poly([T0, R0, B0, L0], frozen ? "#dff0ff" : "#96d66e", OUTL, 5);
@@ -857,6 +896,7 @@ function nightLevel() { const cyc = (Date.now() / 60000 / CFG.dayMin) % 1; retur
 let lastFrame = performance.now(), camK = 1;
 function frame(now) {
   requestAnimationFrame(frame);
+  if (WEBMODE) { if (typeof webFrame === 'function') webFrame(now); return; }
   const t = now / 1000;
   updEvent(now); updDuel(now); updQuiz(now); updRace(now, Math.min(0.1, (now - lastFrame) / 1000));
   if (!focus || now - focus.t0 > CFG.focusSec * 1000) { nextFocus(now); camK = 0; }
