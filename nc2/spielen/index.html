@@ -778,8 +778,8 @@ function drawDistrict(D, t, night, frozen) {
   items.push({ d: 6.9, f: () => lamp(...Pm(3.9, 3.0), night) });
   D.pets.forEach((k, i) => { const pp = petPos(D, i, t); items.push({ d: (pp.y - 1000) / 54 + 4, f: () => pet(k, pp.x, pp.y, t, pp.flip, i, (D.petNames || {})[i]) }); });
   if (typeof BOLZ !== "undefined" && BOLZ && BOLZ.id === D.id) { const bp = Pm(3.2 + Math.sin(t) * 0.4, 3.6); items.push({ d: 6.8, f: () => { pet("hund", bp[0], bp[1], t, false, 9); nameTag(bp[0], bp[1] - 150, "BOLZEN!", "#d6463c"); } }); }
-  const op = Pm(1.1, 3.7); if (!D.noOwner) items.push({ d: 4.8, f: () => person(op[0], op[1], 300, D.wall, "#6b4428", { t, wave: true, seed: hash(D.id) % 30 }) });
-  if (D.visitor && Date.now() - D.visitor.t < 30000) { const vp = Pm(4.0, 2.9); items.push({ d: 6.8, f: () => { person(vp[0], vp[1], 260, "#a77be0", "#2a2030", { t, wave: true, seed: 7 }); nameTag(vp[0], vp[1] - 290, "@" + D.visitor.name, "#3a8fd8"); } }); }
+  const op = Pm(1.1, 3.7); if (!D.noOwner) items.push({ d: 4.8, f: () => person(op[0], op[1], 185, D.wall, "#6b4428", { t, wave: true, seed: hash(D.id) % 30 }) });
+  if (D.visitor && Date.now() - D.visitor.t < 30000) { const vp = Pm(4.0, 2.9); items.push({ d: 6.8, f: () => { person(vp[0], vp[1], 175, "#a77be0", "#2a2030", { t, wave: true, seed: 7 }); nameTag(vp[0], vp[1] - 205, "@" + D.visitor.name, "#3a8fd8"); } }); }
   for (const [fi, fj] of [[4.2, 3.9], [0.3, 4.2], [4.3, 0.2]]) { const fp = Pm(fi, fj); items.push({ d: fi + fj, f: () => flowerBed(fp[0], fp[1], D.flower, hash(D.id) + fi) }); }
   items.sort((a, b) => a.d - b.d).forEach(it => it.f());
   fence(Rr, B, fc); fence(B, L, fc);
@@ -943,7 +943,7 @@ function frame(now) {
   else if (focus && focus.overview) drawOverview(t, night);
   else { goldText("NOVA CITY 2.0", 540, 900, 110, -0.03); txt("Schreib HAUS – dein eigener Bezirk!", 540, 1040, 46, "#fff", "center", 10, BROWN); }
   g.setTransform(1, 0, 0, 1, 0, 0);
-  if (nl > 0.02) { g.fillStyle = `rgba(30,30,80,${0.42 * nl})`; g.fillRect(0, 0, W, H); g.fillStyle = `rgba(255,140,60,${0.10 * (1 - Math.abs(nl - 0.5) * 2)})`; g.fillRect(0, 0, W, H); }
+  if (nl > 0.02) { g.fillStyle = `rgba(40,30,110,${0.26 * nl})`; g.fillRect(0, 0, W, H); g.fillStyle = `rgba(255,140,60,${0.14 * (1 - Math.abs(nl - 0.5) * 2)})`; g.fillRect(0, 0, W, H); }
   goldText("NOVA CITY LIVE", 540, 80, 84, -0.02);
   drawWeather(t); hudTop(D); if (!EV && !RACE) sideInfo(D); drawEvent(now, t); drawMini(now, t); drawRace(now, t); drawParty(now, t); drawPopups(now); hudBottom(EV || RACE ? null : D, t); drawNews(t);
   if (CFG.test) { g.fillStyle = "rgba(0,0,0,.5)"; g.fillRect(0, 1880, W, 40); txt("TEST · ws " + (wsOk ? "verbunden" : "aus") + " · " + rx + " Events · " + S.order.length + " Bezirke", 540, 1900, 24, "#fff"); }
@@ -963,7 +963,7 @@ function drawMini(now, t) {
 }
 function drawWeather(t) {
   const w = weather(); if (w === "sonne") return; const R = rng(5);
-  if (w === "regen") { g.fillStyle = "rgba(60,80,120,.18)"; g.fillRect(0, 0, W, H); g.strokeStyle = "rgba(200,220,255,.6)"; g.lineWidth = 3;
+  if (w === "regen") { g.fillStyle = "rgba(60,80,120,.05)"; g.fillRect(0, 0, W, H); g.strokeStyle = "rgba(220,235,255,.55)"; g.lineWidth = 3;
     for (let k = 0; k < 140; k++) { const x = R() * W, sp = 900 + R() * 400, y = (R() * H + t * sp) % H; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 10, y + 34); g.stroke(); } }
   if (w === "schnee") snow(t, 90);
   if (w === "regenbogen") { g.save(); g.globalAlpha = 0.45; ["#ff5050", "#ffa040", "#ffe050", "#60d060", "#50a0ff", "#9060e0"].forEach((c, i) => { g.beginPath(); g.arc(540, 1150, 900 - i * 28, Math.PI * 1.08, Math.PI * 1.92); g.strokeStyle = c; g.lineWidth = 28; g.stroke(); }); g.restore(); }
@@ -1175,10 +1175,9 @@ function ui() {
 function webFrame(now) {
   const t = now / 1000; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(BG, 0, 0);
   const D = VIEW || ME;
-  if (D) { const z = 1.08; g.setTransform(z, 0, 0, z, 540 * (1 - z), 1000 * (1 - z)); drawDistrict(D, t, nightLevel() > 0.5, false); g.setTransform(1, 0, 0, 1, 0, 0);
+  if (D) { const z = 1.08; g.setTransform(z, 0, 0, z, 540 * (1 - z), 1000 * (1 - z)); drawDistrict(D, t, false, false); g.setTransform(1, 0, 0, 1, 0, 0);
     if (D.beet && ME && D.id === ME.id && beetStage(D) === 3) txt("Tippe ERNTEN!", 540, 1260, 40, "#fff", "center", 10, BROWN); }
   else { goldText("NOVA CITY", 540, 820, 120, -0.03); }
-  const nl = nightLevel(); if (nl > 0.02) { g.fillStyle = `rgba(30,30,80,${0.42 * nl})`; g.fillRect(0, 0, W, H); }
   drawWeather(t); goldText(D && ME && D.id !== ME.id ? "BESUCH BEI @" + D.name.toUpperCase() : "NOVA CITY", 540, 250, D && ME && D.id !== ME.id ? fit("BESUCH BEI @" + D.name.toUpperCase(), 70, 1000) : 96, -0.02);
   if (toastMsg && now - toastT < 3200) { const s = fit(toastMsg, 44, 940); g.font = FONT(s); const w = g.measureText(toastMsg).width + 70; card(540 - w / 2, 330, w, 100); txt(toastMsg, 540, 380, s, BROWN); }
 }
