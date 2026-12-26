@@ -439,7 +439,8 @@ function updQuiz(now) { if (!QUIZ) return; if (QUIZ.phase === "run" && now - QUI
   if (QUIZ.phase === "won" && now - QUIZ.t1 > 5000) QUIZ = null; }
 // ---------- Wetter ----------
 const WEATHERS = ["sonne", "regen", "regenbogen", "sonne", "schnee", "sonne"];
-function weather() { const k = Math.floor(Date.now() / (6 * 60000)); return P.get("wetter") || WEATHERS[k % WEATHERS.length]; }
+const WINTER_W = ["schnee", "schnee", "sonne", "schnee", "regenbogen", "schnee"];
+function weather() { const k = Math.floor(Date.now() / (6 * 60000)), m = new Date().getMonth(); const L = (m === 11 || m === 0) ? WINTER_W : WEATHERS; return P.get("wetter") || L[k % L.length]; }
 // ---------- Export: Bezirk des Tages (für den Video-Clip) ----------
 function exportBest() { const b = bestToday() || (S.order.length ? { id: S.order[S.order.length - 1] } : null); if (!b) return;
   const blob = new Blob([JSON.stringify({ bezirk: S.d[b.id], tag: dayKey(), statues: S.statues, built: S.built }, null, 1)], { type: "application/json" });
@@ -632,6 +633,8 @@ function house(x, y, hw, Hh, wall, roof, floors, night, shop) {
   }
   const rh = hw * 0.75, A = [x, y - Hh - rh], ex = 1.15, E = p => [x + (p[0] - x) * ex, (y - Hh) + (p[1] - (y - Hh)) * ex];
   poly([E(up(L)), E(up(B)), A], shade(roof, 0.75), OUTL, 5); poly([E(up(B)), E(up(R)), A], roof, OUTL, 5);
+  if (weather() === "schnee") { const m = (p, k) => [A[0] + (p[0] - A[0]) * k, A[1] + (p[1] - A[1]) * k];
+    poly([m(E(up(L)), .62), m(E(up(B)), .62), A], "#eef4fb", OUTL, 3); poly([m(E(up(B)), .62), m(E(up(R)), .62), A], "#ffffff", OUTL, 3); }
 }
 function garage(x, y) { const hw = 70, hh = 35, Hh = 70, L = [x - hw, y], B = [x, y + hh], R = [x + hw, y], up = p => [p[0], p[1] - Hh];
   poly([L, B, up(B), up(L)], "#c9c2b8", OUTL, 4); poly([B, R, up(R), up(B)], "#e2dcd2", OUTL, 4); poly([up(L), [x, y - hh - Hh], up(R), up(B)], "#8a8a96", OUTL, 4);
@@ -742,8 +745,8 @@ function drawDistrict(D, t, night, frozen) {
   if (!D.wall) D.wall = WALL[(D.idx | 0) % 6]; if (!D.roof) D.roof = ROOF[(D.idx | 0) % 6]; D.items = D.items || []; D.pets = D.pets || []; D.floors = D.floors || 1;
   const T0 = Pm(-0.6, -0.6), R0 = Pm(4.6, -0.6), B0 = Pm(4.6, 4.6), L0 = Pm(-0.6, 4.6);
   poly([[T0[0], T0[1] + 30], [R0[0], R0[1] + 30], [B0[0], B0[1] + 30], [L0[0], L0[1] + 30]], "#5a3c28");
-  poly([T0, R0, B0, L0], frozen ? "#dff0ff" : "#96d66e", OUTL, 5);
-  const R = rng(hash(D.id)); g.fillStyle = frozen ? "#c8e4fa" : "#88ca62"; for (let k = 0; k < 220; k++) { const x = L0[0] + R() * (R0[0] - L0[0]), y = T0[1] + R() * (B0[1] - T0[1]); g.beginPath(); g.ellipse(x, y, 5, 3, 0, 0, 7); g.fill(); }
+  const sn = !frozen && weather() === "schnee"; poly([T0, R0, B0, L0], frozen ? "#dff0ff" : sn ? "#f6f9ff" : "#96d66e", OUTL, 5);
+  const R = rng(hash(D.id)); g.fillStyle = frozen ? "#c8e4fa" : sn ? "#dfe8f5" : "#88ca62"; for (let k = 0; k < 220; k++) { const x = L0[0] + R() * (R0[0] - L0[0]), y = T0[1] + R() * (B0[1] - T0[1]); g.beginPath(); g.ellipse(x, y, 5, 3, 0, 0, 7); g.fill(); }
   const T = Pm(-0.5, -0.5), Rr = Pm(4.5, -0.5), B = Pm(4.5, 4.5), L = Pm(-0.5, 4.5);
   const fc = D.fence || "#fff6e6"; fence(L, T, fc); fence(T, Rr, fc);
   // Hinten -> vorne sortiert zeichnen
@@ -904,6 +907,8 @@ function drawEvent(now, t) {
     person(250, 1400, 420, "#3c6ebe", null, { t, wave: true, helmet: "#f6f6f6", beard: true, seed: 5 });
   }
 }
+function snowGround() { if (weather() !== "schnee") return; g.fillStyle = "rgba(246,250,255,.62)"; g.fillRect(0, 0, W, H);
+  const R = rng(23); for (let k = 0; k < 90; k++) ell(R() * W, R() * H, 30 + R() * 60, 10 + R() * 18, "rgba(255,255,255,.7)"); }
 function snow(t, n) { const R = rng(7); g.fillStyle = "#fff"; for (let k = 0; k < n; k++) { const x0 = R() * W, sp = 60 + R() * 100, sz = 5 + R() * 8, y = (R() * H + t * sp) % H; g.beginPath(); g.arc(x0 + Math.sin(t + k) * 30, y, sz, 0, 7); g.fill(); } }
 
 // ---------- Tag & Nacht ----------
@@ -922,7 +927,7 @@ function frame(now) {
   if (!focus || now - focus.t0 > CFG.focusSec * 1000) { nextFocus(now); camK = 0; }
   camK = Math.min(1, camK + (now - lastFrame) / 600); lastFrame = now;
   const D = focus && focus.id ? S.d[focus.id] : null, night = lightsOn();
-  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(BG, 0, 0);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(BG, 0, 0); snowGround();
   // Kamera-Flug: kurzer Zoom beim Wechsel
   const z = 1 + 0.08 * (1 - ease(camK)); g.setTransform(z, 0, 0, z, 540 * (1 - z), 1000 * (1 - z));
   if (D) drawDistrict(D, t, night, EV && EV.type === "ice" && EV.phase !== "end");
@@ -969,7 +974,7 @@ function drawWeather(t) {
     for (let k = 0; k < 220; k++) { const x = R() * W, sp = 1300 + R() * 500, y = (R() * H + t * sp) % H; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 14, y + 52); g.stroke(); }
     for (let k = 0; k < 40; k++) { const ph = (t * 2.2 + R()) % 1, x = R() * W, y = 700 + R() * 1100; g.strokeStyle = `rgba(220,240,255,${0.8 * (1 - ph)})`; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y, 8 + ph * 22, 3 + ph * 8, 0, 0, 7); g.stroke(); }
   }
-  if (w === "schnee") { g.fillStyle = "rgba(235,245,255,.22)"; g.fillRect(0, 0, W, H); snow(t, 160); }
+  if (w === "schnee") { snow(t, 220); }
   if (w === "regenbogen") { g.save(); g.globalAlpha = 0.55; ["#ff5050", "#ffa040", "#ffe050", "#60d060", "#50a0ff", "#9060e0"].forEach((c, i) => { g.beginPath(); g.arc(540, 1150, 900 - i * 28, Math.PI * 1.08, Math.PI * 1.92); g.strokeStyle = c; g.lineWidth = 28; g.stroke(); }); g.restore(); }
 }
 function weatherBadge(x, y) {
