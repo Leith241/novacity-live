@@ -538,7 +538,7 @@ async function linkWeb(id, name, code) {
     const j = await r.json(), d = j.district; const L = S.d[id] || {};
     S.d[id] = Object.assign({ petNames: {}, days: [] }, d.data, { id, name, ver: d.ver, last: Date.now(), idx: L.idx ?? S.order.length });
     if (!S.order.includes(id)) S.order.push(id); cloudHash[id] = dHash(S.d[id]); save();
-    popup("Website verbunden!", "@" + name + " · Bezirk zusammengeführt", "#2fa86a"); say("Website verbunden! Jetzt kannst du auch ohne LIVE spielen.", "verbunden"); enqueue(id, true); news("@" + name + " spielt jetzt auch auf der Website"); ding(3);
+    popup("Website verbunden!", "@" + name + " · " + ({ merge: "das Beste von beiden", web: "Website-Bezirk übernommen", live: "LIVE-Bezirk behalten" }[j.mode] || "zusammengeführt"), "#2fa86a"); say("Website verbunden! Jetzt kannst du auch ohne LIVE spielen.", "verbunden"); enqueue(id, true); news("@" + name + " spielt jetzt auch auf der Website"); ding(3);
   } catch (e) {}
 }
 
@@ -606,11 +606,11 @@ const BG = document.createElement("canvas"); BG.width = W; BG.height = H;
 // ---------- Bezirk ----------
 const SC = 1.35;
 const Pm = (i, j, cx = 540, cy = 1000, s = SC) => [cx + (i - j) * 80 * s, cy + (i + j) * 40 * s - 160 * s];
-function fence(a, b) {
+function fence(a, b, col = "#fff6e6") {
   const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 34));
-  g.strokeStyle = "#fff6e6"; g.lineWidth = 7; g.lineCap = "round";
+  g.strokeStyle = col; g.lineWidth = 7; g.lineCap = "round";
   for (const off of [26, 12]) { g.beginPath(); g.moveTo(a[0], a[1] - off); g.lineTo(b[0], b[1] - off); g.stroke(); }
-  for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, y = a[1] + (b[1] - a[1]) * k / n; rr(x - 4, y - 36, 8, 36, 2); g.fillStyle = "#fffaeb"; g.fill(); g.strokeStyle = OUTL; g.lineWidth = 2; g.stroke(); }
+  for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, y = a[1] + (b[1] - a[1]) * k / n; rr(x - 4, y - 36, 8, 36, 2); g.fillStyle = col; g.fill(); g.strokeStyle = OUTL; g.lineWidth = 2; g.stroke(); }
 }
 function house(x, y, hw, Hh, wall, roof, floors, night, shop) {
   const hh = hw / 2, T = [x, y - hh], R = [x + hw, y], B = [x, y + hh], L = [x - hw, y], up = (p, h = Hh) => [p[0], p[1] - h];
@@ -745,7 +745,7 @@ function drawDistrict(D, t, night, frozen) {
   poly([T0, R0, B0, L0], frozen ? "#dff0ff" : "#96d66e", OUTL, 5);
   const R = rng(hash(D.id)); g.fillStyle = frozen ? "#c8e4fa" : "#88ca62"; for (let k = 0; k < 220; k++) { const x = L0[0] + R() * (R0[0] - L0[0]), y = T0[1] + R() * (B0[1] - T0[1]); g.beginPath(); g.ellipse(x, y, 5, 3, 0, 0, 7); g.fill(); }
   const T = Pm(-0.5, -0.5), Rr = Pm(4.5, -0.5), B = Pm(4.5, 4.5), L = Pm(-0.5, 4.5);
-  fence(L, T); fence(T, Rr);
+  const fc = D.fence || "#fff6e6"; fence(L, T, fc); fence(T, Rr, fc);
   // Hinten -> vorne sortiert zeichnen
   const items = [];
   items.push({ d: 0.0 + 0.6, f: () => pond(...Pm(3.6, 0.3)) });
@@ -763,8 +763,9 @@ function drawDistrict(D, t, night, frozen) {
   if (typeof BOLZ !== "undefined" && BOLZ && BOLZ.id === D.id) { const bp = Pm(3.2 + Math.sin(t) * 0.4, 3.6); items.push({ d: 6.8, f: () => { pet("hund", bp[0], bp[1], t, false, 9); nameTag(bp[0], bp[1] - 150, "BOLZEN!", "#d6463c"); } }); }
   const op = Pm(1.1, 3.7); if (!D.noOwner) items.push({ d: 4.8, f: () => person(op[0], op[1], 300, D.wall, "#6b4428", { t, wave: true, seed: hash(D.id) % 30 }) });
   if (D.visitor && Date.now() - D.visitor.t < 30000) { const vp = Pm(4.0, 2.9); items.push({ d: 6.8, f: () => { person(vp[0], vp[1], 260, "#a77be0", "#2a2030", { t, wave: true, seed: 7 }); nameTag(vp[0], vp[1] - 290, "@" + D.visitor.name, "#3a8fd8"); } }); }
+  for (const [fi, fj] of [[4.2, 3.9], [0.3, 4.2], [4.3, 0.2]]) { const fp = Pm(fi, fj); items.push({ d: fi + fj, f: () => flowerBed(fp[0], fp[1], D.flower, hash(D.id) + fi) }); }
   items.sort((a, b) => a.d - b.d).forEach(it => it.f());
-  fence(Rr, B); fence(B, L);
+  fence(Rr, B, fc); fence(B, L, fc);
   if (frozen) { g.fillStyle = "rgba(200,232,255,.35)"; poly([T0, R0, B0, L0], "rgba(200,232,255,.35)"); }
   // Schild vorne
   const sp = Pm(4.75, 4.75); signBoard(sp[0], sp[1] - 20, D);
@@ -772,7 +773,7 @@ function drawDistrict(D, t, night, frozen) {
 function nameTag(x, y, t, col) { const s = fit(t, 34, 360); g.font = FONT(s); const w = g.measureText(t).width + 36; rr(x - w / 2, y - 26, w, 52, 18); g.fillStyle = col; g.fill(); g.strokeStyle = OUTL; g.lineWidth = 4; g.stroke(); txt(t, x, y, s, "#fff"); }
 function signBoard(x, y, D) {
   const t = "Bezirk @" + D.name, s = fit(t, 46, 520); g.font = FONT(s); const w = Math.max(320, g.measureText(t).width + 60);
-  card(x - w / 2, y - 46, w, 92, "#ffeca0"); txt(t, x, y, s, BROWN);
+  card(x - w / 2, y - 46, w, 92, D.sign || "#ffeca0"); txt(t, x, y, s, BROWN);
   if (D.stars && D.stars.n) { const av = (D.stars.sum / D.stars.n).toFixed(1).replace(".", ","); rr(x + w / 2 - 70, y + 30, 130, 44, 16); g.fillStyle = "#ffd23a"; g.fill(); g.strokeStyle = BROWN; g.lineWidth = 3; g.stroke(); txt("★ " + av, x + w / 2 - 5, y + 52, 28, BROWN); }
   const bs = badges(D); bs.forEach((b, i) => badge(b, x - (bs.length - 1) * 34 + i * 68, y - 70));
 }
@@ -1020,6 +1021,14 @@ function drawNews(t) {
   g.font = FONT(30); const w = g.measureText(msg).width; const now = performance.now(); newsX -= (now - (newsLast || now)) * 0.09; newsLast = now; if (newsX < -w) newsX += w;
   g.fillStyle = "rgba(110,70,35,.92)"; g.fillRect(0, 1652, W, 50); g.fillStyle = GOLD; g.fillRect(0, 1652, W, 4); g.fillRect(0, 1698, W, 4);
   g.save(); g.beginPath(); g.rect(0, 1652, W, 50); g.clip(); for (let x = newsX; x < W; x += w) txt(msg, x, 1678, 30, "#fff6d6", "left"); g.restore();
+}
+
+function flowerBed(x, y, col, seed) {
+  const R = rng(seed * 7 | 0), mix = ["#ff7ab0", "#ffd23a", "#ffffff", "#ff8a4a", "#b07ae0"];
+  ell(x, y, 46, 18, "#5aa63c", OUTL, 3);
+  for (let k = 0; k < 9; k++) { const fx = x - 34 + R() * 68, fy = y - 10 + R() * 18, c = col || mix[k % mix.length];
+    g.strokeStyle = "#3c8a2c"; g.lineWidth = 3; g.beginPath(); g.moveTo(fx, fy + 6); g.lineTo(fx, fy - 6); g.stroke();
+    for (let p = 0; p < 5; p++) { const a = p * Math.PI * 0.4; ell(fx + Math.cos(a) * 6, fy - 10 + Math.sin(a) * 6, 5, 5, c, OUTL, 1.5); } ell(fx, fy - 10, 3.5, 3.5, "#ffd23a"); }
 }
 
 </script>

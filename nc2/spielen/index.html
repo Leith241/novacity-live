@@ -16,6 +16,7 @@ html,body{margin:0;height:100%;background:#7ebe54;overflow:hidden;font-family:No
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gt{margin:14px 0 6px;font-size:14px;color:#b07a20}
 .it{text-align:left;padding:10px 12px;box-shadow:0 3px 0 #c8962c}.it b{display:block;font-size:15px}.it span{font-size:12px;color:#6e4623}.it.off{background:#ece4cc;box-shadow:0 3px 0 #c8bd9c;color:#8a7a5a}
 .big{font-size:40px;text-align:center;background:#ffcd46;border:3px solid #6e4623;border-radius:16px;padding:14px;margin:10px 0}.sm{font-size:13px}
+.sw{display:flex;flex-wrap:wrap;gap:8px}.swb{width:44px;height:44px;border-radius:50%;border:3px solid #6e4623;font-size:18px;color:#6e4623;background:#fff}.swb.on{outline:4px solid #ffcd46;outline-offset:2px}
 .news{font-size:13px;background:#fff;border:2px solid #d6a03c;border-radius:12px;padding:8px;margin-bottom:10px}
 #intro{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(40,25,10,.45);z-index:10}
 #intro .box{background:#fff8e4;border:4px solid #6e4623;border-radius:24px;padding:22px;width:min(88vw,380px);color:#6e4623;text-align:center}
@@ -26,7 +27,7 @@ html,body{margin:0;height:100%;background:#7ebe54;overflow:hidden;font-family:No
 <div class="top"><b id="tName">Nova City</b><span id="tTaler"></span><span class="lv" id="tLv"></span></div>
 <div class="bar">
   <button id="bDaily" onclick="daily()">🎁 Bonus</button><button onclick="webHarvest()">🥕 Ernten</button><button onclick="shopSheet()">🛒 Shop</button>
-  <button onclick="citySheet()">🏙️ Stadt</button><button id="bHome" onclick="VIEW=ME;ui()" style="display:none">🏡 Zuhause</button><button id="bLink" onclick="linkCode()">🔗 TikTok</button>
+  <button onclick="citySheet()">🏙️ Stadt</button><button onclick="designSheet()">🎨 Gestalten</button><button id="bHome" onclick="VIEW=ME;ui()" style="display:none">🏡 Zuhause</button><button id="bLink" onclick="linkCode()">🔗 TikTok</button>
 </div>
 <div id="sheetWrap" onclick="if(event.target===this)closeSheet()"><div id="sheet"></div></div>
 <div id="intro"><div class="box"><h2 style="margin:0 0 6px">Willkommen in Nova City!</h2><p style="margin:0 0 6px">Hol dir deinen eigenen Bezirk – auch wenn gerade kein LIVE läuft.</p>
@@ -553,7 +554,7 @@ async function linkWeb(id, name, code) {
     const j = await r.json(), d = j.district; const L = S.d[id] || {};
     S.d[id] = Object.assign({ petNames: {}, days: [] }, d.data, { id, name, ver: d.ver, last: Date.now(), idx: L.idx ?? S.order.length });
     if (!S.order.includes(id)) S.order.push(id); cloudHash[id] = dHash(S.d[id]); save();
-    popup("Website verbunden!", "@" + name + " · Bezirk zusammengeführt", "#2fa86a"); say("Website verbunden! Jetzt kannst du auch ohne LIVE spielen.", "verbunden"); enqueue(id, true); news("@" + name + " spielt jetzt auch auf der Website"); ding(3);
+    popup("Website verbunden!", "@" + name + " · " + ({ merge: "das Beste von beiden", web: "Website-Bezirk übernommen", live: "LIVE-Bezirk behalten" }[j.mode] || "zusammengeführt"), "#2fa86a"); say("Website verbunden! Jetzt kannst du auch ohne LIVE spielen.", "verbunden"); enqueue(id, true); news("@" + name + " spielt jetzt auch auf der Website"); ding(3);
   } catch (e) {}
 }
 
@@ -621,11 +622,11 @@ const BG = document.createElement("canvas"); BG.width = W; BG.height = H;
 // ---------- Bezirk ----------
 const SC = 1.35;
 const Pm = (i, j, cx = 540, cy = 1000, s = SC) => [cx + (i - j) * 80 * s, cy + (i + j) * 40 * s - 160 * s];
-function fence(a, b) {
+function fence(a, b, col = "#fff6e6") {
   const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 34));
-  g.strokeStyle = "#fff6e6"; g.lineWidth = 7; g.lineCap = "round";
+  g.strokeStyle = col; g.lineWidth = 7; g.lineCap = "round";
   for (const off of [26, 12]) { g.beginPath(); g.moveTo(a[0], a[1] - off); g.lineTo(b[0], b[1] - off); g.stroke(); }
-  for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, y = a[1] + (b[1] - a[1]) * k / n; rr(x - 4, y - 36, 8, 36, 2); g.fillStyle = "#fffaeb"; g.fill(); g.strokeStyle = OUTL; g.lineWidth = 2; g.stroke(); }
+  for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, y = a[1] + (b[1] - a[1]) * k / n; rr(x - 4, y - 36, 8, 36, 2); g.fillStyle = col; g.fill(); g.strokeStyle = OUTL; g.lineWidth = 2; g.stroke(); }
 }
 function house(x, y, hw, Hh, wall, roof, floors, night, shop) {
   const hh = hw / 2, T = [x, y - hh], R = [x + hw, y], B = [x, y + hh], L = [x - hw, y], up = (p, h = Hh) => [p[0], p[1] - h];
@@ -760,7 +761,7 @@ function drawDistrict(D, t, night, frozen) {
   poly([T0, R0, B0, L0], frozen ? "#dff0ff" : "#96d66e", OUTL, 5);
   const R = rng(hash(D.id)); g.fillStyle = frozen ? "#c8e4fa" : "#88ca62"; for (let k = 0; k < 220; k++) { const x = L0[0] + R() * (R0[0] - L0[0]), y = T0[1] + R() * (B0[1] - T0[1]); g.beginPath(); g.ellipse(x, y, 5, 3, 0, 0, 7); g.fill(); }
   const T = Pm(-0.5, -0.5), Rr = Pm(4.5, -0.5), B = Pm(4.5, 4.5), L = Pm(-0.5, 4.5);
-  fence(L, T); fence(T, Rr);
+  const fc = D.fence || "#fff6e6"; fence(L, T, fc); fence(T, Rr, fc);
   // Hinten -> vorne sortiert zeichnen
   const items = [];
   items.push({ d: 0.0 + 0.6, f: () => pond(...Pm(3.6, 0.3)) });
@@ -778,8 +779,9 @@ function drawDistrict(D, t, night, frozen) {
   if (typeof BOLZ !== "undefined" && BOLZ && BOLZ.id === D.id) { const bp = Pm(3.2 + Math.sin(t) * 0.4, 3.6); items.push({ d: 6.8, f: () => { pet("hund", bp[0], bp[1], t, false, 9); nameTag(bp[0], bp[1] - 150, "BOLZEN!", "#d6463c"); } }); }
   const op = Pm(1.1, 3.7); if (!D.noOwner) items.push({ d: 4.8, f: () => person(op[0], op[1], 300, D.wall, "#6b4428", { t, wave: true, seed: hash(D.id) % 30 }) });
   if (D.visitor && Date.now() - D.visitor.t < 30000) { const vp = Pm(4.0, 2.9); items.push({ d: 6.8, f: () => { person(vp[0], vp[1], 260, "#a77be0", "#2a2030", { t, wave: true, seed: 7 }); nameTag(vp[0], vp[1] - 290, "@" + D.visitor.name, "#3a8fd8"); } }); }
+  for (const [fi, fj] of [[4.2, 3.9], [0.3, 4.2], [4.3, 0.2]]) { const fp = Pm(fi, fj); items.push({ d: fi + fj, f: () => flowerBed(fp[0], fp[1], D.flower, hash(D.id) + fi) }); }
   items.sort((a, b) => a.d - b.d).forEach(it => it.f());
-  fence(Rr, B); fence(B, L);
+  fence(Rr, B, fc); fence(B, L, fc);
   if (frozen) { g.fillStyle = "rgba(200,232,255,.35)"; poly([T0, R0, B0, L0], "rgba(200,232,255,.35)"); }
   // Schild vorne
   const sp = Pm(4.75, 4.75); signBoard(sp[0], sp[1] - 20, D);
@@ -787,7 +789,7 @@ function drawDistrict(D, t, night, frozen) {
 function nameTag(x, y, t, col) { const s = fit(t, 34, 360); g.font = FONT(s); const w = g.measureText(t).width + 36; rr(x - w / 2, y - 26, w, 52, 18); g.fillStyle = col; g.fill(); g.strokeStyle = OUTL; g.lineWidth = 4; g.stroke(); txt(t, x, y, s, "#fff"); }
 function signBoard(x, y, D) {
   const t = "Bezirk @" + D.name, s = fit(t, 46, 520); g.font = FONT(s); const w = Math.max(320, g.measureText(t).width + 60);
-  card(x - w / 2, y - 46, w, 92, "#ffeca0"); txt(t, x, y, s, BROWN);
+  card(x - w / 2, y - 46, w, 92, D.sign || "#ffeca0"); txt(t, x, y, s, BROWN);
   if (D.stars && D.stars.n) { const av = (D.stars.sum / D.stars.n).toFixed(1).replace(".", ","); rr(x + w / 2 - 70, y + 30, 130, 44, 16); g.fillStyle = "#ffd23a"; g.fill(); g.strokeStyle = BROWN; g.lineWidth = 3; g.stroke(); txt("★ " + av, x + w / 2 - 5, y + 52, 28, BROWN); }
   const bs = badges(D); bs.forEach((b, i) => badge(b, x - (bs.length - 1) * 34 + i * 68, y - 70));
 }
@@ -1037,13 +1039,21 @@ function drawNews(t) {
   g.save(); g.beginPath(); g.rect(0, 1652, W, 50); g.clip(); for (let x = newsX; x < W; x += w) txt(msg, x, 1678, 30, "#fff6d6", "left"); g.restore();
 }
 
+function flowerBed(x, y, col, seed) {
+  const R = rng(seed * 7 | 0), mix = ["#ff7ab0", "#ffd23a", "#ffffff", "#ff8a4a", "#b07ae0"];
+  ell(x, y, 46, 18, "#5aa63c", OUTL, 3);
+  for (let k = 0; k < 9; k++) { const fx = x - 34 + R() * 68, fy = y - 10 + R() * 18, c = col || mix[k % mix.length];
+    g.strokeStyle = "#3c8a2c"; g.lineWidth = 3; g.beginPath(); g.moveTo(fx, fy + 6); g.lineTo(fx, fy - 6); g.stroke();
+    for (let p = 0; p < 5; p++) { const a = p * Math.PI * 0.4; ell(fx + Math.cos(a) * 6, fy - 10 + Math.sin(a) * 6, 5, 5, c, OUTL, 1.5); } ell(fx, fy - 10, 3.5, 3.5, "#ffd23a"); }
+}
+
 </script>
 <script>
 "use strict";
 // ======================= Nova City 2.0 – Website (spielen ohne LIVE) =======================
 const API = P.get("api") || window.NC_API || "";
 const TKEY = "nc2_token";
-let ME = null, VIEW = null, token = localStorage.getItem(TKEY) || "", busy = false, toastT = 0, toastMsg = "";
+let ME = null, VIEW = null, token = localStorage.getItem(TKEY) || "", webBusy = false, toastT = 0, toastMsg = "";
 const $ = id => document.getElementById(id);
 function toast(t) { toastMsg = t; toastT = performance.now(); }
 async function api(path, body) {
@@ -1074,32 +1084,39 @@ async function join() {
 // ---------- Aktionen ----------
 function today() { return dayKey(); }
 async function daily() {
-  if (!ME || busy) return; if (ME.webDaily === today()) { toast("Heute schon abgeholt – morgen wieder!"); return; }
+  if (!ME || webBusy) return; if (ME.webDaily === today()) { toast("Heute schon abgeholt – morgen wieder!"); return; }
   const y = new Date(Date.now() - 86400000); const yk = y.getFullYear() + "-" + (y.getMonth() + 1) + "-" + y.getDate();
   ME.webStreak = ME.webDaily === yk ? (ME.webStreak || 1) + 1 : 1; ME.webDaily = today();
   const v = Math.min(300, 130 + ME.webStreak * 20); ME.taler += v; if (!ME.days.includes(today())) ME.days.push(today());
-  busy = true; await saveMe(); busy = false; toast("+" + v + " Taler · " + ME.webStreak + " Tage in Folge!"); ding(2);
+  webBusy = true; await saveMe(); webBusy = false; toast("+" + v + " Taler · " + ME.webStreak + " Tage in Folge!"); ding(2);
 }
 async function webHarvest() {
-  if (!ME || busy) return; if (!ME.beet) { toast("Erst ein BEET kaufen"); return; }
+  if (!ME || webBusy) return; if (!ME.beet) { toast("Erst ein BEET kaufen"); return; }
   if (beetStage(ME) < 3) { toast("Noch " + Math.ceil((GROW_MIN * 60000 - (Date.now() - ME.beet.t)) / 60000) + " Min. bis zur Ernte"); return; }
   const crop = ME.beet.crop, v = crop === "kürbis" ? 400 : 300; ME.taler += v; ME.beet = { t: Date.now(), crop: crop === "karotte" ? "kürbis" : "karotte" };
-  busy = true; await saveMe(); busy = false; toast("Ernte! +" + v + " Taler"); ding(2);
+  webBusy = true; await saveMe(); webBusy = false; toast("Ernte! +" + v + " Taler"); ding(2);
 }
 async function webBuy(key) {
-  if (!ME || busy) return; const it = SHOP[key], p = priceOf(ME, key);
+  if (!ME || webBusy) return; const it = SHOP[key], p = priceOf(ME, key);
   if (!canBuy(ME, key)) { toast("Hast du schon"); return; } if (ME.taler < p) { toast("Noch " + (p - ME.taler) + " Taler – sammle im LIVE oder mit Ernte/Bonus"); return; }
   ME.taler -= p; ME.spent += p; let rare = false;
   if (it.kind === "pet") { rare = Math.random() < 0.08; ME.pets.push(key + (rare ? "*" : "")); } else if (it.kind === "deco") ME.items.push(key);
   else if (key === "stockwerk") ME.floors++; else if (key === "garage") ME.garage = true; else if (it.kind === "shop") ME.shop = key;
   else if (it.kind === "beet") ME.beet = { t: Date.now(), crop: "karotte" }; else if (it.kind === "dream") ME.dream = key; else if (it.kind === "season") ME.season = key;
-  if (ME.wish === key) ME.wish = null; VIEW = ME; busy = true; await saveMe(); busy = false; toast(rare ? "SELTEN! " + RARE[key] + "!" : it.name + " gekauft!"); ding(rare ? 3 : 1); closeSheet();
+  if (ME.wish === key) ME.wish = null; VIEW = ME; webBusy = true; await saveMe(); webBusy = false; toast(rare ? "SELTEN! " + RARE[key] + "!" : it.name + " gekauft!"); ding(rare ? 3 : 1); closeSheet();
 }
 async function webColor(part, c) { if (!ME || ME.taler < COLOR_PRICE) { toast("Farbe kostet " + COLOR_PRICE + " Taler"); return; }
-  ME.taler -= COLOR_PRICE; ME.spent += COLOR_PRICE; ME[part] = COLORS[c]; busy = true; await saveMe(); busy = false; toast("Neue Farbe!"); closeSheet(); }
+  ME.taler -= COLOR_PRICE; ME.spent += COLOR_PRICE; ME[part] = COLORS[c]; webBusy = true; await saveMe(); webBusy = false; toast("Neue Farbe!"); closeSheet(); }
 async function webName(i) { const nm = (prompt("Wie soll dein Tier heißen?") || "").replace(/[^A-Za-zÄÖÜäöüß0-9 ]/g, "").trim().slice(0, 12); if (!nm) return;
   ME.petNames[i] = nm; await saveMe(); toast("Getauft: " + nm); closeSheet(); }
-async function linkCode() { try { const j = await api("/api/web/code", {}); openSheet(`<h3>Mit TikTok verbinden</h3><p>Schreib im Nova-City-LIVE in den Chat:</p><div class="big">CODE ${j.code}</div><p class="sm">Der Code gilt 30 Minuten. Danach gehört dein Bezirk zu deinem TikTok-Namen – Taler und Sachen werden zusammengelegt.</p>`); } catch (e) { toast("Klappt gerade nicht"); } }
+function linkCode() {
+  openSheet(`<h3>Mit TikTok verbinden</h3><p>Was soll passieren, wenn du im LIVE schon einen Bezirk hast? <b>Deine Taler werden immer zusammengezählt.</b></p>
+    <button class="it" style="width:100%;margin:6px 0" onclick="linkCode2('merge')"><b>⭐ Das Beste von beiden (empfohlen)</b><span>Alle Tiere und Deko zusammen, jeweils das bessere Traumhaus, der bessere Laden, die meisten Stockwerke</span></button>
+    <button class="it" style="width:100%;margin:6px 0" onclick="linkCode2('web')"><b>🌐 Website-Bezirk behalten</b><span>Dein Bezirk von hier wird übernommen</span></button>
+    <button class="it" style="width:100%;margin:6px 0" onclick="linkCode2('live')"><b>📺 LIVE-Bezirk behalten</b><span>Dein Bezirk aus dem LIVE bleibt, wie er ist</span></button>
+    <p class="sm">Hast du im LIVE noch keinen Bezirk, wird einfach dein Website-Bezirk übernommen.</p>`);
+}
+async function linkCode2(mode) { try { const j = await api("/api/web/code", { mode }); openSheet(`<h3>Mit TikTok verbinden</h3><p>Schreib im Nova-City-LIVE in den Chat:</p><div class="big">CODE ${j.code}</div><p class="sm">Der Code gilt 30 Minuten. Du hast gewählt: <b>${{merge:"Das Beste von beiden",web:"Website-Bezirk behalten",live:"LIVE-Bezirk behalten"}[mode]}</b>.</p>`); } catch (e) { toast("Klappt gerade nicht"); } }
 const visitsToday = () => { const v = JSON.parse(localStorage.getItem("nc2_visits") || "{}"); return v.day === today() ? v : { day: today(), ids: [] }; };
 async function visitD(id) { VIEW = S.d[id]; closeSheet(); if (!ME || id === ME.id) return; const v = visitsToday();
   if (!v.ids.includes(id) && v.ids.length < 10) { v.ids.push(id); localStorage.setItem("nc2_visits", JSON.stringify(v)); ME.taler += 10; await saveMe(); toast("Besuch bei @" + VIEW.name + " · +10 Taler"); } else toast("Du besuchst @" + VIEW.name); }
@@ -1117,6 +1134,15 @@ function shopSheet() {
   if (ME.pets.length) h += `<div class="gt">Tiere taufen</div><div class="grid">` + ME.pets.map((p, i) => `<button class="it" onclick="webName(${i})"><b>${(RARE[p.replace("*", "")] && p.endsWith("*")) ? RARE[p.replace("*", "")] : SHOP[p.replace("*", "")].name}</b><span>${ME.petNames[i] || "ohne Namen"}</span></button>`).join("") + "</div>";
   openSheet(h);
 }
+const DECO_COLS = { rosa: "#f7a8c8", pink: "#ff5fa8", rot: "#e8594a", gelb: "#ffd23a", weiß: "#ffffff", lila: "#b07ae0", blau: "#5a9be8", orange: "#ff8a4a", türkis: "#3cc8c0", schwarz: "#4a4550", braun: "#a8754a", grün: "#6cc35a" };
+const DECO_PARTS = [["flower", "🌸 Blumen", true], ["fence", "🪵 Zaun", false], ["sign", "🪧 Namensschild", false]];
+function designSheet() {
+  if (!ME) return; let h = `<h3>Gestalten · kostenlos</h3><p class="sm">Alles, was du hier änderst, sieht man auch im LIVE, sobald du mit TikTok verbunden bist.</p>`;
+  for (const [part, label, mixed] of DECO_PARTS) { h += `<div class="gt">${label}</div><div class="sw">` + (mixed ? `<button class="swb" onclick="setDeco('${part}','')" style="background:conic-gradient(#ff7ab0,#ffd23a,#fff,#b07ae0,#ff7ab0)" aria-label="bunt gemischt"></button>` : `<button class="swb" onclick="setDeco('${part}','')" aria-label="Standard">↺</button>`) +
+    Object.entries(DECO_COLS).map(([n, c]) => `<button class="swb${ME[part] === c ? " on" : ""}" onclick="setDeco('${part}','${c}')" style="background:${c}" aria-label="${n}"></button>`).join("") + "</div>"; }
+  openSheet(h);
+}
+async function setDeco(part, c) { if (!ME) return; ME[part] = c || null; VIEW = ME; await saveMe(); designSheet(); }
 function citySheet() {
   const ids = S.order.filter(id => S.d[id] && !S.d[id].movedTo).sort((a, b) => (S.d[b].spent || 0) - (S.d[a].spent || 0)).slice(0, 60);
   let h = `<h3>Nova City · ${ids.length} Bezirke</h3>`;
