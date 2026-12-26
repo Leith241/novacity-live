@@ -24,6 +24,7 @@ html,body{margin:0;height:100%;background:#7ebe54;overflow:hidden;font-family:No
 #nmErr{color:#c0392b;font-size:13px;min-height:16px}
 </style></head><body>
 <canvas id="c" width="1080" height="1920" role="img" aria-label="Dein Bezirk in Nova City"></canvas>
+<div id="demo" style="display:none;position:fixed;left:50%;transform:translateX(-50%);top:max(64px,calc(env(safe-area-inset-top) + 56px));background:#e0478f;color:#fff;font:700 12px NovaPop,Arial;padding:4px 12px;border-radius:12px;z-index:3">VORSCHAU · nur auf diesem Gerät</div>
 <div class="top"><b id="tName">Nova City</b><span id="tTaler"></span><span class="lv" id="tLv"></span></div>
 <div class="bar">
   <button id="bDaily" onclick="daily()">🎁 Bonus</button><button onclick="webHarvest()">🥕 Ernten</button><button onclick="shopSheet()">🛒 Shop</button>
@@ -1056,9 +1057,20 @@ const TKEY = "nc2_token";
 let ME = null, VIEW = null, token = localStorage.getItem(TKEY) || "", webBusy = false, toastT = 0, toastMsg = "";
 const $ = id => document.getElementById(id);
 function toast(t) { toastMsg = t; toastT = performance.now(); }
+const DEMO = !API;   // Vorschau ohne Server: alles bleibt nur auf diesem Gerät
 async function api(path, body) {
+  if (DEMO) return demoApi(path, body);
   const r = await fetch(API + path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json", "X-Token": token }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error || r.status); e.data = j; e.status = r.status; throw e; } return j;
+}
+function demoApi(path, body) {
+  const load = () => { try { return JSON.parse(localStorage.getItem("nc2_demo") || "null"); } catch (e) { return null; } };
+  if (path === "/api/web/new") { const id = "web_demo", data = { id, name: body.name, idx: 0, wall: WALL[0], roof: ROOF[0], taler: 300, spent: 0, items: [], pets: [], floors: 1, garage: false, shop: null, days: [], petNames: {}, web: true, webOnly: true };
+    localStorage.setItem("nc2_demo", JSON.stringify({ ver: 1, data })); return { id, token: "demo", district: { id, name: body.name, ver: 1, data } }; }
+  if (path === "/api/web/me") { const x = load(); if (!x) throw new Error("token"); return { district: { id: x.data.id, name: x.data.name, ver: x.ver, data: x.data } }; }
+  if (path === "/api/web/save") { localStorage.setItem("nc2_demo", JSON.stringify({ ver: body.ver, data: body.data })); return { ok: true }; }
+  if (path === "/api/web/code") return { code: "0000" };
+  return { now: Date.now(), districts: [], city: null };
 }
 function adopt(d) { ME = Object.assign({ petNames: {}, items: [], pets: [], days: [], floors: 1 }, d.data, { id: d.id, name: d.name, ver: d.ver | 0 }); S.d[ME.id] = ME; if (!S.order.includes(ME.id)) S.order.push(ME.id); if (!VIEW || VIEW.id === ME.id) VIEW = ME; ui(); }
 async function pullCity() { try { const j = await api("/api/state?since=0"); for (const row of j.districts) { if (row.data && row.data.movedTo) continue; if (ME && row.id === ME.id) continue;
@@ -1071,7 +1083,6 @@ async function saveMe() {
   ui();
 }
 async function start() {
-  if (!API) { $("intro").innerHTML = "<b>Server noch nicht eingerichtet.</b>"; return; }
   await pullCity();
   if (token) { try { const j = await api("/api/web/me", {}); adopt(j.district); $("intro").style.display = "none"; } catch (e) { token = ""; localStorage.removeItem(TKEY); } }
   if (!ME) $("intro").style.display = "flex";
@@ -1110,6 +1121,7 @@ async function webColor(part, c) { if (!ME || ME.taler < COLOR_PRICE) { toast("F
 async function webName(i) { const nm = (prompt("Wie soll dein Tier heißen?") || "").replace(/[^A-Za-zÄÖÜäöüß0-9 ]/g, "").trim().slice(0, 12); if (!nm) return;
   ME.petNames[i] = nm; await saveMe(); toast("Getauft: " + nm); closeSheet(); }
 function linkCode() {
+  if (DEMO) { openSheet(`<h3>Vorschau-Modus</h3><p>Der Server ist noch nicht eingerichtet. Dein Bezirk wird gerade nur auf diesem Gerät gespeichert. Sobald Cloudflare läuft, kannst du ihn hier mit TikTok verbinden.</p>`); return; }
   openSheet(`<h3>Mit TikTok verbinden</h3><p>Was soll passieren, wenn du im LIVE schon einen Bezirk hast? <b>Deine Taler werden immer zusammengezählt.</b></p>
     <button class="it" style="width:100%;margin:6px 0" onclick="linkCode2('merge')"><b>⭐ Das Beste von beiden (empfohlen)</b><span>Alle Tiere und Deko zusammen, jeweils das bessere Traumhaus, der bessere Laden, die meisten Stockwerke</span></button>
     <button class="it" style="width:100%;margin:6px 0" onclick="linkCode2('web')"><b>🌐 Website-Bezirk behalten</b><span>Dein Bezirk von hier wird übernommen</span></button>
@@ -1166,7 +1178,7 @@ function webFrame(now) {
   drawWeather(t); goldText(D && ME && D.id !== ME.id ? "BESUCH BEI @" + D.name.toUpperCase() : "NOVA CITY", 540, 250, D && ME && D.id !== ME.id ? fit("BESUCH BEI @" + D.name.toUpperCase(), 70, 1000) : 96, -0.02);
   if (toastMsg && now - toastT < 3200) { const s = fit(toastMsg, 44, 940); g.font = FONT(s); const w = g.measureText(toastMsg).width + 70; card(540 - w / 2, 330, w, 100); txt(toastMsg, 540, 380, s, BROWN); }
 }
-window.addEventListener("load", () => { start(); ui(); });
+window.addEventListener("load", () => { if (DEMO) document.getElementById("demo").style.display = ""; start(); ui(); });
 
 </script>
 </body></html>
