@@ -29,7 +29,7 @@ window.MUSIC = "data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2L
 "use strict";
 const WEBMODE = !!window.NC_WEB;
 // ======================= Nova City 2.0 LIVE =======================
-// Ein Zuschauer = ein Bezirk. Taler nur durch Kommentare, Likes, Follows und Zeit – Geschenke haben KEINE Wirkung.
+// Ein Zuschauer = ein Bezirk. Taler nur durch Mitspielen im Chat und Zeit (keine Belohnung für Likes/Follows) – Geschenke haben KEINE Wirkung.
 const P = new URLSearchParams(location.search);
 const CFG = {
   ws: P.get("ws") || "ws://localhost:21213/",
@@ -131,7 +131,7 @@ function earn(D, n, reason) {
 }
 function checkWish(D) { if (D.wish && SHOP[D.wish] && canBuy(D, D.wish) && D.taler >= priceOf(D, D.wish)) { const k = D.wish; D.wish = null; setTimeout(() => buy(D, k, true), 400); } }
 // ---------- Tagesaufgaben ----------
-const TASKS = [{ k: "c", need: 5, text: "5 Kommentare", prize: 150 }, { k: "l", need: 50, text: "50 Likes", prize: 120 }, { k: "v", need: 1, text: "1 Besuch (BESUCH @name)", prize: 100 }];
+const TASKS = [{ k: "c", need: 5, text: "5 Kommentare", prize: 150 }, { k: "v", need: 1, text: "1 Besuch (BESUCH @name)", prize: 100 }];
 function task(D) { if (!D.task || D.task.day !== dayKey()) D.task = { day: dayKey(), c: 0, l: 0, v: 0, done: [] }; return D.task; }
 function taskProgress(D, k, n) { const T = task(D); T[k] = (T[k] || 0) + n;
   for (const tk of TASKS) if (tk.k === k && !T.done.includes(k) && T[k] >= tk.need) { T.done.push(k); earn(D, tk.prize);
@@ -198,11 +198,8 @@ function norm(w) { w = w.toLowerCase().replace(/^!/, "").replace(/[.,!?]+$/, "")
 
 function onFollow(id, name) {
   activity();
-  let D = getD(id, name), isNew = false;
-  if (!D) { D = newDistrict(id, name); isNew = true; }
-  earn(D, INCOME.follow); enqueue(id, true);
-  if (isNew) news("@" + name + " ist nach Nova City gezogen");
-  popup(isNew ? "Neuer Bezirk!" : "Danke fürs Folgen!", "@" + name + "  +" + INCOME.follow + " Taler", "#2fa86a"); say("Willkommen @" + name + "!", "willkommen"); ding(2);
+  // Follows bringen bewusst KEINE Taler (TikTok-Richtlinie: kein belohntes Engagement)
+  if (!WAITING) say("Danke, @" + name + "!");
 }
 function onLike(id, name, n) {
   activity(); addHearts(Math.min(12, Math.max(1, Math.round(n / 2))));
@@ -211,7 +208,7 @@ function onLike(id, name, n) {
   if (!D) return; const now = Date.now();
   if (now - D.likeMinT > 60000) { D.likeMinT = now; D.likeMin = 0; }
   const can = Math.max(0, LIKE_CAP_MIN - D.likeMin), got = Math.min(can, n); D.likeMin += got;
-  if (got) { earn(D, got * INCOME.like); taskProgress(D, "l", got); }
+  // Likes bringen bewusst KEINE Taler mehr – nur Herzen und Stadt-Fortschritt
 }
 function onChat(id, name, text, isMod) {
   rollDay(); S.comments++; chatSeen[id] = Date.now(); activity();
@@ -1046,7 +1043,7 @@ function drawWaitCity(t, night) { }
 function drawWaitScreen(now, t) {
   goldText("GLEICH GEHT'S LOS!", 540, 300, 92, -0.02);
   card(80, 400, 920, 690); txt("SO SPIELST DU", 540, 462, 46, BROWN);
-  [["1", "Schreib HAUS", "Du bekommst deinen eigenen Bezirk", "#2fa86a"], ["2", "Like, kommentier, folge", "Das bringt Taler für deinen Bezirk", "#e0478f"], ["3", "Kauf mit Wörtern", "z. B. KATZE, POOL, FARBE ROT", "#3a8fd8"]].forEach(([nr, a, b, c], i) => {
+  [["1", "Schreib HAUS", "Du bekommst deinen eigenen Bezirk", "#2fa86a"], ["2", "Schreib in den Chat", "Jeder Kommentar bringt Taler", "#e0478f"], ["3", "Kauf mit Wörtern", "z. B. KATZE, POOL, FARBE ROT", "#3a8fd8"]].forEach(([nr, a, b, c], i) => {
     const y = 580 + i * 165; ell(190, y, 52, 52, c, OUTL, 5); txt(nr, 190, y + 2, 60, "#fff");
     txt(a, 270, y - 26, fit(a, 46, 680), BROWN, "left"); txt(b, 270, y + 30, fit(b, 32, 680), "#8a6a48", "left"); });
   txt("Gloria will die Stadt – wir bauen schneller!", 540, 1050, 32, "#d0392f");

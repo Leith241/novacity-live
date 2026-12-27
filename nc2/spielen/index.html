@@ -45,7 +45,7 @@ html,body{margin:0;height:100%;background:#7ebe54;overflow:hidden;font-family:No
 "use strict";
 const WEBMODE = !!window.NC_WEB;
 // ======================= Nova City 2.0 LIVE =======================
-// Ein Zuschauer = ein Bezirk. Taler nur durch Kommentare, Likes, Follows und Zeit – Geschenke haben KEINE Wirkung.
+// Ein Zuschauer = ein Bezirk. Taler nur durch Mitspielen im Chat und Zeit (keine Belohnung für Likes/Follows) – Geschenke haben KEINE Wirkung.
 const P = new URLSearchParams(location.search);
 const CFG = {
   ws: P.get("ws") || "ws://localhost:21213/",
@@ -147,7 +147,7 @@ function earn(D, n, reason) {
 }
 function checkWish(D) { if (D.wish && SHOP[D.wish] && canBuy(D, D.wish) && D.taler >= priceOf(D, D.wish)) { const k = D.wish; D.wish = null; setTimeout(() => buy(D, k, true), 400); } }
 // ---------- Tagesaufgaben ----------
-const TASKS = [{ k: "c", need: 5, text: "5 Kommentare", prize: 150 }, { k: "l", need: 50, text: "50 Likes", prize: 120 }, { k: "v", need: 1, text: "1 Besuch (BESUCH @name)", prize: 100 }];
+const TASKS = [{ k: "c", need: 5, text: "5 Kommentare", prize: 150 }, { k: "v", need: 1, text: "1 Besuch (BESUCH @name)", prize: 100 }];
 function task(D) { if (!D.task || D.task.day !== dayKey()) D.task = { day: dayKey(), c: 0, l: 0, v: 0, done: [] }; return D.task; }
 function taskProgress(D, k, n) { const T = task(D); T[k] = (T[k] || 0) + n;
   for (const tk of TASKS) if (tk.k === k && !T.done.includes(k) && T[k] >= tk.need) { T.done.push(k); earn(D, tk.prize);
@@ -185,7 +185,7 @@ function pushEvent(e) { events.push(e); }
 let idleTurn = 0;
 // ---------- Extras: Warte-Screen, Willkommen, Rundflug, Herzen ----------
 let WAITING = !WEBMODE && P.get("warte") !== "0", WELCOME = null, HEARTS = [], lastActT = Date.now();
-function activity() { WAITING = false; lastActT = Date.now(); }
+function activity() { WAITING = false; lastActT = Date.now(); if (MUS && musOn && MUS.paused) MUS.play().catch(() => {}); }
 function addHearts(n) { if (WEBMODE) return; for (let k = 0; k < n && HEARTS.length < 60; k++) HEARTS.push({ x: 930 + Math.random() * 110, t0: performance.now() + k * 90, s: 0.7 + Math.random() * 0.6, c: ["#ff4f7a", "#ff7aa8", "#ff3b5c", "#ffa0c0"][k % 4], w: Math.random() * 6 }); }
 function nextFocus(now) {
   let id = queue.shift();
@@ -214,11 +214,8 @@ function norm(w) { w = w.toLowerCase().replace(/^!/, "").replace(/[.,!?]+$/, "")
 
 function onFollow(id, name) {
   activity();
-  let D = getD(id, name), isNew = false;
-  if (!D) { D = newDistrict(id, name); isNew = true; }
-  earn(D, INCOME.follow); enqueue(id, true);
-  if (isNew) news("@" + name + " ist nach Nova City gezogen");
-  popup(isNew ? "Neuer Bezirk!" : "Danke fürs Folgen!", "@" + name + "  +" + INCOME.follow + " Taler", "#2fa86a"); say("Willkommen @" + name + "!", "willkommen"); ding(2);
+  // Follows bringen bewusst KEINE Taler (TikTok-Richtlinie: kein belohntes Engagement)
+  if (!WAITING) say("Danke, @" + name + "!");
 }
 function onLike(id, name, n) {
   activity(); addHearts(Math.min(12, Math.max(1, Math.round(n / 2))));
@@ -227,7 +224,7 @@ function onLike(id, name, n) {
   if (!D) return; const now = Date.now();
   if (now - D.likeMinT > 60000) { D.likeMinT = now; D.likeMin = 0; }
   const can = Math.max(0, LIKE_CAP_MIN - D.likeMin), got = Math.min(can, n); D.likeMin += got;
-  if (got) { earn(D, got * INCOME.like); taskProgress(D, "l", got); }
+  // Likes bringen bewusst KEINE Taler mehr – nur Herzen und Stadt-Fortschritt
 }
 function onChat(id, name, text, isMod) {
   rollDay(); S.comments++; chatSeen[id] = Date.now(); activity();
@@ -396,11 +393,19 @@ function ding(kind) {
 
 // ======================= Runde 2 =======================
 // ---------- Theo-Stimme (vorproduziert; Dateien in window.VOICE als data:-URLs) ----------
-let voiceLast = 0;
+let voiceLast = -1e9;
+// ---------- Hintergrundmusik (selbst gebaut, Lo-Fi-Loop) ----------
+let MUS = null, musOn = CFG.sound && P.get("musik") !== "0", duckUntil = 0;
+function musStart() { if (WEBMODE || !window.MUSIC || !musOn) return; if (!MUS) { MUS = new Audio(window.MUSIC); MUS.loop = true; MUS.volume = 0; }
+  MUS.play().catch(() => {}); }
+function musSet(on) { musOn = !!on; if (musOn) musStart(); else if (MUS) MUS.pause(); }
+setInterval(() => { if (!MUS || !musOn) return; const tgt = performance.now() < duckUntil ? 0.07 : (EV || RACE || PARTY ? 0.12 : 0.22);
+  MUS.volume = Math.max(0, Math.min(1, MUS.volume + (tgt - MUS.volume) * 0.25)); if (MUS.paused) MUS.play().catch(() => {}); }, 100);
+setTimeout(musStart, 500);
 function playVoice(key) {
   if (!CFG.sound || !window.VOICE) return; const list = Object.keys(VOICE).filter(k => k === key || k.startsWith(key + "_")); if (!list.length) return;
   const now = performance.now(); if (now - voiceLast < 2500) return; voiceLast = now;
-  try { const a = new Audio(VOICE[list[Math.floor(Math.random() * list.length)]]); a.volume = 0.9; a.play().catch(() => {}); } catch (e) {}
+  try { const a = new Audio(VOICE[list[Math.floor(Math.random() * list.length)]]); a.volume = 0.9; duckUntil = now + 3500; a.onloadedmetadata = () => { duckUntil = performance.now() + a.duration * 1000 + 300; }; a.play().catch(() => {}); } catch (e) {}
 }
 // ---------- Reaktionen auf Kommentare ----------
 let reactLast = 0;
@@ -552,6 +557,7 @@ function runRemote(c, a) {
   else if (c === "tour") { WAITING = false; lastActT = 0; queue = []; focus = { id: null, tour: true, t0: performance.now() }; }
   else if (c === "say") { WAITING = false; say(a.slice(0, 80)); }
   else if (c === "news") news(a.slice(0, 80));
+  else if (c === "musik") musSet(a === "on");
   else if (c === "show") { const n = a.toLowerCase().replace(/^@/, "").trim(), id = Object.keys(S.d).find(k => (S.d[k].name || "").toLowerCase() === n || k.toLowerCase() === n);
     if (id) { WAITING = false; focus = { id, t0: performance.now() }; } else popup("Nicht gefunden", "@" + n + " hat noch keinen Bezirk", "#8a6a4a"); }
 }
@@ -1053,7 +1059,7 @@ function drawWaitCity(t, night) { }
 function drawWaitScreen(now, t) {
   goldText("GLEICH GEHT'S LOS!", 540, 300, 92, -0.02);
   card(80, 400, 920, 690); txt("SO SPIELST DU", 540, 462, 46, BROWN);
-  [["1", "Schreib HAUS", "Du bekommst deinen eigenen Bezirk", "#2fa86a"], ["2", "Like, kommentier, folge", "Das bringt Taler für deinen Bezirk", "#e0478f"], ["3", "Kauf mit Wörtern", "z. B. KATZE, POOL, FARBE ROT", "#3a8fd8"]].forEach(([nr, a, b, c], i) => {
+  [["1", "Schreib HAUS", "Du bekommst deinen eigenen Bezirk", "#2fa86a"], ["2", "Schreib in den Chat", "Jeder Kommentar bringt Taler", "#e0478f"], ["3", "Kauf mit Wörtern", "z. B. KATZE, POOL, FARBE ROT", "#3a8fd8"]].forEach(([nr, a, b, c], i) => {
     const y = 580 + i * 165; ell(190, y, 52, 52, c, OUTL, 5); txt(nr, 190, y + 2, 60, "#fff");
     txt(a, 270, y - 26, fit(a, 46, 680), BROWN, "left"); txt(b, 270, y + 30, fit(b, 32, 680), "#8a6a48", "left"); });
   txt("Gloria will die Stadt – wir bauen schneller!", 540, 1050, 32, "#d0392f");
