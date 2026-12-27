@@ -517,6 +517,24 @@ function modCmd(c) {
 }
 
 
+// ======================= Fernbedienung =======================
+let cmdAfter = -1;
+async function cmdPoll() { if (!CFG.api || !CFG.key || WEBMODE) return;
+  try { const r = await fetch(CFG.api + "/api/live/cmds", { method: "POST", headers: { "Content-Type": "application/json", "X-Key": CFG.key }, body: JSON.stringify({ after: cmdAfter }) });
+    if (!r.ok) return; const j = await r.json();
+    if (cmdAfter < 0) { cmdAfter = j.max || 0; return; }
+    for (const c of j.cmds || []) { cmdAfter = Math.max(cmdAfter, c.id); runRemote(c.cmd, c.arg || ""); } } catch (e) {} }
+function runRemote(c, a) {
+  if (["quiz", "rad", "eis", "rennen", "party", "bolzen"].includes(c)) { WAITING = false; modCmd(c); }
+  else if (c === "warte") WAITING = a === "on";
+  else if (c === "tour") { WAITING = false; lastActT = 0; queue = []; focus = { id: null, tour: true, t0: performance.now() }; }
+  else if (c === "say") { WAITING = false; say(a.slice(0, 80)); }
+  else if (c === "news") news(a.slice(0, 80));
+  else if (c === "show") { const n = a.toLowerCase().replace(/^@/, "").trim(), id = Object.keys(S.d).find(k => (S.d[k].name || "").toLowerCase() === n || k.toLowerCase() === n);
+    if (id) { WAITING = false; focus = { id, t0: performance.now() }; } else popup("Nicht gefunden", "@" + n + " hat noch keinen Bezirk", "#8a6a4a"); }
+}
+if (!WEBMODE) { setInterval(cmdPoll, 3000); setTimeout(cmdPoll, 800); }
+
 // ======================= Cloud (Website-Sync) =======================
 let cloudOk = false, cloudSince = 0, cloudHash = {};
 function dHash(D) { const c = Object.assign({}, D); delete c.ver; delete c.visitor; delete c.likeMin; delete c.likeMinT; return JSON.stringify(c); }

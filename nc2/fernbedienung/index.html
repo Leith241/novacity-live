@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Nova City – Fernbedienung</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#6e4623"><meta name="robots" content="noindex">
+<style>
+body{margin:0;background:#2f5a24;font-family:Poppins,Arial,sans-serif;color:#6e4623;display:flex;justify-content:center}
+.w{width:100%;max-width:460px;padding:14px;box-sizing:border-box}
+h1{color:#ffd23a;text-shadow:0 3px 0 #6e4623;margin:6px 0 4px;font-size:26px;text-align:center}
+.st{text-align:center;color:#fff;font-size:13px;min-height:18px;margin-bottom:10px}
+.card{background:#fff8e4;border:3px solid #6e4623;border-radius:18px;padding:12px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 8px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:700 16px Poppins,Arial;color:#50280c;background:#ffcd46;border:3px solid #6e4623;border-radius:14px;padding:14px 6px;box-shadow:0 4px 0 #c8962c;cursor:pointer}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #c8962c}
+button.b{background:#9fd6ff;box-shadow:0 4px 0 #4f8fc0}button.p{background:#ffb0d0;box-shadow:0 4px 0 #c0608a}
+.row{display:flex;gap:8px}.row input{flex:1;min-width:0;font:600 16px Poppins,Arial;padding:10px;border:3px solid #6e4623;border-radius:12px}
+.err{color:#c0392b;font-size:13px;min-height:16px;margin-top:4px}
+</style></head><body><div class="w">
+<h1>🎮 Fernbedienung</h1><div class="st" id="st" aria-live="polite">Kommt im LIVE nach ca. 3 Sekunden an</div>
+<div class="card"><h2>Events starten</h2><div class="g">
+<button onclick="send('quiz')">❓ Omas Quiz</button><button onclick="send('rad')">🎡 Glücksrad</button>
+<button class="b" onclick="send('eis')">❄️ Eiswelle</button><button onclick="send('rennen')">🏁 Rennen</button>
+<button class="p" onclick="send('party')">🎉 Party</button><button onclick="send('bolzen')">🐶 Bolzen</button></div></div>
+<div class="card"><h2>Bildschirm</h2><div class="g">
+<button onclick="send('warte','on')">⏳ Warte-Screen an</button><button onclick="send('warte','off')">▶️ Warte-Screen aus</button>
+<button class="b" onclick="send('tour')">🚁 Stadt-Rundflug</button></div></div>
+<div class="card"><h2>Bezirk zeigen</h2><div class="row"><input id="who" placeholder="TikTok-Name, z. B. emil" aria-describedby="e1"><button onclick="txt('show','who','e1')">Zeigen</button></div><div class="err" id="e1" aria-live="polite"></div></div>
+<div class="card"><h2>Theo sagt …</h2><div class="row"><input id="say" maxlength="80" placeholder="z. B. Danke fürs Folgen!" aria-describedby="e2"><button onclick="txt('say','say','e2')">Sagen</button></div><div class="err" id="e2" aria-live="polite"></div></div>
+<div class="card"><h2>News-Laufband</h2><div class="row"><input id="news" maxlength="80" placeholder="z. B. Heute Abend Silvester-LIVE!" aria-describedby="e3"><button onclick="txt('news','news','e3')">Senden</button></div><div class="err" id="e3" aria-live="polite"></div></div>
+</div>
+<script>
+const P = new URLSearchParams(location.search + "&" + location.hash.slice(1));
+let API = "", KEY = "";
+try { if (P.get("api") && P.get("key")) { localStorage.setItem("nc_remote", JSON.stringify({ api: P.get("api"), key: P.get("key") })); history.replaceState(null, "", location.pathname); }
+  const s = JSON.parse(localStorage.getItem("nc_remote") || "{}"); API = s.api || ""; KEY = s.key || ""; } catch (e) { API = P.get("api") || ""; KEY = P.get("key") || ""; }
+const st = document.getElementById("st");
+if (!API || !KEY) st.textContent = "⚠️ Öffne die Seite einmal mit deinem persönlichen Fernbedienungs-Link.";
+async function send(cmd, arg) {
+  if (!API || !KEY) { st.textContent = "⚠️ Kein Schlüssel – bitte persönlichen Link öffnen."; return; }
+  st.textContent = "Sende …";
+  try { const r = await fetch(API + "/api/live/cmd", { method: "POST", headers: { "Content-Type": "application/json", "X-Key": KEY }, body: JSON.stringify({ cmd, arg: arg || "" }) });
+    st.textContent = r.ok ? "✅ Gesendet – kommt in ca. 3 s im LIVE" : (r.status === 403 ? "⚠️ Schlüssel falsch" : "⚠️ Fehler " + r.status + " – Worker aktualisiert?");
+  } catch (e) { st.textContent = "⚠️ Keine Verbindung zum Server"; } }
+function txt(cmd, id, eid) { const el = document.getElementById(id), e = document.getElementById(eid), v = el.value.trim();
+  if (!v) { e.textContent = "Erst etwas eintragen"; return; } e.textContent = ""; send(cmd, v); if (cmd !== "show") el.value = ""; }
+document.querySelectorAll("input").forEach(i => i.addEventListener("input", () => { const e = document.getElementById(i.getAttribute("aria-describedby")); if (e) e.textContent = ""; }));
+</script></body></html>
